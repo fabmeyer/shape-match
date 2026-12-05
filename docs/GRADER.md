@@ -2,6 +2,11 @@
 
 This page explains the grader: how the game decides how close your surface is to the Target, and how that becomes Stars. Terms are as in [GLOSSARY.md](../GLOSSARY.md).
 
+**Planned change, not yet implemented:** Stars and Passed will depend on RMS alone; maximum gap
+will remain a developer diagnostic. Best fit, distance methods and calibration are to stay as they
+are. Until that change is implemented, the current maximum-gap rules below still apply. See
+[agreed next steps](PLAN.md#agreed-next-steps).
+
 ## In one paragraph
 
 We first turn and move your surface towards the Target using the **Best fit**. Then we measure the gaps relative to the Target's size. Simple Levels use corresponding grid points; Star, House, Tree, Cup, Mushroom, Boat and Car use the nearest point on the other surface, in both directions. A small Shape distance gives Stars.

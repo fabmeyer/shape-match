@@ -2,6 +2,9 @@
 
 A learning game in which students reshape a NURBS surface until it matches a target surface, level by level.
 
+Definitions describe the current game. Agreed future changes, including RMS-only grading and
+Hints without a Star penalty, are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
+
 ## Shapes
 
 **Target**:

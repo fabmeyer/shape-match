@@ -2,6 +2,45 @@
 
 Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSARY.md](../GLOSSARY.md), and the two key decisions are in [docs/adr](adr/).
 
+## Agreed next steps
+
+The sections below preserve the original project plan and may not reflect the current implementation.
+The following changes are agreed, but are not yet implemented. Prioritize the tutorial and Workbench
+clarity, then visualization and Hints, then randomization and grading changes.
+
+- **Tutorial:** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
+  rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
+  influence, weights, knots and degree in plain language. Illustrate weight changes separately without
+  changing the learner's Level 1 surface. Advance on learner actions, allow Back and Skip, preserve
+  edits when skipped, and remember completion or skipping locally. Offer it to existing players too,
+  without deleting progress.
+- **Workbench:** keep the Task, Match, Hand in, editing and view controls prominent; group advanced
+  math and Developer tools in collapsible sections. Keep the selected point's weight visible and
+  editable where the Level permits it. Target desktop Chrome and Edge with WebGPU and mouse input.
+- **Visualizations:** independently toggle the actual rendered triangle wireframe, a Best-fit overlay,
+  and a corner Target preview synchronized with the main camera's rotation. In the overlay, the Target
+  is translucent and its control net is hidden; editing remains usable and disabling the overlay
+  restores the side-by-side view without changing control points. Show tessellation on both visible
+  surfaces, including overlay and preview. Tessellation and overlay default off, preview on; toggles
+  reset on each visit and each new Level starts in Perspective.
+- **Hints:** offer unlimited on-demand Hints without a Star penalty. Highlight an editable point and
+  suggest an axis direction or weight increase/decrease without the exact Target value. Update as the
+  learner edits, explain that the suggestion is one possible parameter change, and report when no
+  useful Hint is available. If the learner has three Stars, say the shape is close enough. Remove the
+  cap for future Hand-ins even on previously hinted Levels; do not rewrite stored Best results.
+- **Random starts:** vary the shape-library Levels' existing start transformations within bounds,
+  retaining Layout, weights, seams and intended difficulty. Keep teaching Levels' starts fixed. A new
+  attempt from the Order screen gets a fresh start; Reset restores that attempt's start and returning
+  from Hand-in keeps the current surface. Reject starts that already pass; if bounded retries fail,
+  report the error and allow retry. Record the seed and Level in the debug report and provide a
+  developer-only way to reproduce the start. Keep per-Level Best and progression even though Match
+  is calibrated against each attempt's start.
+- **Grading:** retain Best fit, the current distance methods and calibration. Remove the maximum-gap
+  requirement for Stars and Passed: use RMS alone, retaining maximum gap as a developer diagnostic.
+  Small defects may therefore pass if their contribution to RMS is small. This changes the rule in
+  [ADR 0002](adr/0002-shape-distance-point-to-triangle.md), but not the implemented rule yet.
+- **Deferred:** Azure deployment and testing with real people remain to be decided.
+
 ## 1. Where we stand
 
 | Part | Status |

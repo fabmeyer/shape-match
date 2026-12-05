@@ -154,8 +154,8 @@ function ball(): ControlNet {
 // 5 · vase: a smooth cubic profile turned around the axis, open at the top
 function vase(): ControlNet {
   return revolve([
-    { r: 0, z: 0 }, { r: 0.45, z: 0 }, { r: 0.75, z: 0.35 }, { r: 0.75, z: 0.75 },
-    { r: 0.3, z: 1.15 }, { r: 0.25, z: 1.45 }, { r: 0.42, z: 1.75 },
+    { r: 0, z: 0 }, { r: 0.781, z: 0 }, { r: 0.89, z: 0.986 },
+    { r: 0.107, z: 1.147 }, { r: 0.42, z: 1.75 },
   ], 3);
 }
 
@@ -185,8 +185,8 @@ function tree(): ControlNet {
 // so the cup has a wall thickness. Degree 2 rounds the rim and the bottom edge
 function cup(): ControlNet {
   return revolve([
-    { r: 0, z: 0 }, { r: 0.6, z: 0 }, { r: 0.66, z: 1.0 }, { r: 0.6, z: 1.08 },
-    { r: 0.52, z: 0.98 }, { r: 0.48, z: 0.15 }, { r: 0, z: 0.15 },
+    { r: 0, z: 0 }, { r: 0.6, z: 0 }, { r: 0.66, z: 1.05 },
+    { r: 0.5, z: 1.05 }, { r: 0.48, z: 0.15 }, { r: 0, z: 0.15 },
   ], 2);
 }
 
@@ -205,18 +205,16 @@ function boat(): ControlNet {
   // half-width, deck height, keel height, cabin half-width, cabin top (= deck: no cabin)
   const section = (w: number, deck: number, keel: number, cw = 0, top = deck): [number, number][] => {
     const mid = (deck + keel) / 2;
-    return [[0, top], [cw, top], [cw, deck], [w, deck], [w, mid], [0.55 * w, keel + 0.05], [0, keel],
-      [-0.55 * w, keel + 0.05], [-w, mid], [-w, deck], [-cw, deck], [-cw, top], [0, top]];
+    return [[0, top], [cw, top], [cw, deck], [w, deck], [w, mid], [0, keel],
+      [-w, mid], [-w, deck], [-cw, deck], [-cw, top], [0, top]];
   };
   const stern = section(0.55, 0.7, 0.2);
   return loft([
     { y: -1.3, loop: section(0, 0.9, 0.35) },  // stem: all points in x = 0
-    { y: -1.0, loop: section(0.32, 0.8, 0.12) },
-    { y: -0.55, loop: section(0.62, 0.72, 0.02) },
-    { y: -0.15, loop: section(0.72, 0.68, 0, 0.42, 0.68) },
-    { y: 0.0, loop: section(0.72, 0.68, 0, 0.42, 1.05) },  // front of the cabin
-    { y: 0.55, loop: section(0.7, 0.68, 0, 0.42, 1.05) },  // back of the cabin
-    { y: 0.7, loop: section(0.68, 0.68, 0.02, 0.42, 0.68) },
+    { y: -0.8, loop: section(0.45, 0.8, 0.1) },
+    { y: -0.25, loop: section(0.72, 0.68, 0) },
+    { y: 0.1, loop: section(0.72, 0.68, 0, 0.42, 1.15) },  // cabin
+    { y: 0.6, loop: section(0.7, 0.68, 0) },
     { y: 1.15, loop: stern },                   // transom
     { y: 1.15, loop: collapsed(stern) },        // closes the transom
   ], 2);
@@ -228,7 +226,7 @@ function boat(): ControlNet {
 // interior knot twice (C0), so it is made of pieces with sharp corners between them:
 //   a straight piece: its middle control point halfway between its ends
 //   a wheel: two quarter circles under the body, their corner points with weight √2/2 -> exactly round
-// the hood slopes more than the trunk; nose at -y, tail at +y. 14 pieces, 29 x 4 = 116 control points
+// the nose is at -y, the tail at +y. 11 pieces, 23 x 4 = 92 control points
 export const CAR_WHEELS = { radius: 0.28, axle: 0.28, centres: [-0.7, 0.7] }; // the axle height = the sill
 
 interface SidePoint { y: number; z: number; w: number }
@@ -247,7 +245,7 @@ function extrudeSide(outline: SidePoint[], knotsU: number[], width: number): Con
 
 function car(): ControlNet {
   const { radius: R, axle, centres: [front, rear] } = CAR_WHEELS;
-  const outline: SidePoint[] = [{ y: -1.2, z: axle, w: 1 }]; // the nose, at the bottom
+  const outline: SidePoint[] = [{ y: front - R, z: axle, w: 1 }];
   const line = (y: number, z: number) => {
     const a = outline[outline.length - 1];
     outline.push({ y: (a.y + y) / 2, z: (a.z + z) / 2, w: 1 }, { y, z, w: 1 });
@@ -266,14 +264,11 @@ function car(): ControlNet {
   line(-0.45, 0.7);   // hood, sloping up
   line(-0.2, 1.05);   // windscreen  } the cabin: a trapezoid on top of the body
   line(0.55, 1.05);   // roof        }
-  line(0.85, 0.75);   // rear window }
-  line(1.2, 0.7);     // trunk, almost level
-  line(1.2, axle);    // rear face
+  line(1.2, 0.7);     // rear window and tail }
   line(rear + R, axle);
   wheel(rear);
   line(front + R, axle); // the floor between the wheels
   wheel(front);
-  line(-1.2, axle);   // back to the nose
 
   const pieces = (outline.length - 1) / 2;
   return extrudeSide(outline, repeatedKnots(pieces, 2, 2), 1.2);

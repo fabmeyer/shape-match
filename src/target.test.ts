@@ -3,6 +3,9 @@ import { allTasks, changedStart, cloneNet, sameLayout, startChange, toolsText } 
 import { flatControlNet, getPoint, getWeight, setPoint } from './controlNet.ts';
 import { checkLayout } from './shapeChecks.ts';
 import { allShapes } from './shapes.ts';
+import { calibrate, grade, gradingConfig } from './grading.ts';
+import { pairedDistance, shapeDistance } from './shapeDistance.ts';
+import { applyFit } from './alignment.ts';
 
 const tasks = allTasks();
 
@@ -87,12 +90,61 @@ describe('starting surfaces of the library shapes', () => {
     expect(startChange(9)).toEqual({ squash: 0.25, stretchX: 1.3, stretchY: 0.75, lean: 0.35 });
   });
 
+  describe('grading by shape', () => {
+    it('uses the geometric grader and a 3% maximum gap only for the selected complex shapes', () => {
+      const complex = ['star', 'house', 'tree', 'cup', 'mushroom', 'boat', 'car'];
+      const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 });
+      for (const task of tasks) {
+        const config = gradingConfig(task.grading);
+        if (complex.includes(task.id)) {
+          expect(task.metric).toBe('nearest');
+          expect(grade({ rms: 0.008, hausdorff: 0.0299 }, calibration, config).passed).toBe(true);
+          expect(grade({ rms: 0.008, hausdorff: 0.0301 }, calibration, config).passed).toBe(false);
+          expect(grade({ rms: 0.0201, hausdorff: 0.01 }, calibration, config).passed).toBe(false);
+        } else {
+          expect(task.metric).toBeUndefined();
+          if (task.id !== 'weights') expect(task.grading).toBeUndefined();
+          expect(grade({ rms: 0.008, hausdorff: 0.0201 }, calibration, config).passed).toBe(false);
+        }
+      }
+    });
+  });
+
   it('keep the Layout and the weights of the Target', () => {
     const shapeIds = new Set(allShapes().map((s) => s.id));
     for (const task of tasks.filter((t) => shapeIds.has(t.id))) {
       expect(sameLayout(task.start, task.target)).toBe(true);
       for (let k = 0; k < task.start.countU * task.start.countV; k++) expect(getWeight(task.start, k)).toBeCloseTo(getWeight(task.target, k), 12);
     }
+  });
+
+  it.each(['cup', 'boat', 'car'])('starts the %s undistorted horizontally and half-height', (id) => {
+    const task = tasks.find((t) => t.id === id)!;
+    for (let k = 0; k < task.target.countU * task.target.countV; k++) {
+      const target = getPoint(task.target, k);
+      const start = getPoint(task.start, k);
+      expect(start[0]).toBeCloseTo(target[0], 6);
+      expect(start[1]).toBeCloseTo(target[1], 6);
+      expect(start[2]).toBeCloseTo(target[2] * 0.5, 6);
+      expect(getWeight(task.start, k)).toBeCloseTo(getWeight(task.target, k), 6);
+    }
+  });
+
+  it.each([['boat', 10], ['car', 11]] as const)('starts the %s closer than the previous multi-axis distortion', (id, difficulty) => {
+    const task = tasks.find((t) => t.id === id)!;
+    const res = 24;
+    const distance = (start: typeof task.start) => {
+      const fit = pairedDistance(task.target, start, res, true).fit;
+      const aligned = cloneNet(start);
+      for (let k = 0; k < aligned.countU * aligned.countV; k++) {
+        setPoint(aligned, k, applyFit(fit, getPoint(aligned, k)));
+      }
+      return shapeDistance(task.target, aligned, { res });
+    };
+    const easier = distance(task.start);
+    const previous = distance(changedStart(task.target, startChange(difficulty)));
+    expect(easier.rms).toBeLessThan(previous.rms);
+    expect(easier.hausdorff).toBeLessThan(previous.hausdorff);
   });
 
   it('stretch around the middle, lean with the height', () => {

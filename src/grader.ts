@@ -9,9 +9,7 @@ import { ERROR_RES, PAIRED_RES, type Metric } from './shapeDistance.ts';
 import { debugLog } from './debugLog.ts';
 import { calibrate, grade, gradingConfig, starMarks, type Calibration, type Grade, type GradingConfig } from './grading.ts';
 
-// the grader the app uses: 'nearest' (point to triangle, ADR 0002) or 'paired' (the teacher's idea: the same
-// grid point on both surfaces), and whether the surfaces are lined up first (the best fit, alignment.ts:
-// only with 'paired'). Change these lines to switch the app; the Developer section can switch live
+// the default grader; complex Levels opt into nearest-point distance. The Developer section can switch live.
 export const DEFAULT_METRIC: Metric = 'paired';
 export const DEFAULT_ALIGN = true;
 
@@ -50,7 +48,7 @@ export class Grader {
     this.metric = DEFAULT_METRIC;
   }
 
-  // line up before measuring (only with the Paired distance); the Level is calibrated again with it
+  // line up before measuring; the Level is calibrated again with it
   get align(): boolean {
     return this.pass.align;
   }
@@ -81,9 +79,12 @@ export class Grader {
     this.recalibrate();
   }
 
-  setLevel(target: ControlNet, start: ControlNet, overrides: Partial<GradingConfig> = {}): void {
+  setLevel(target: ControlNet, start: ControlNet, overrides: Partial<GradingConfig> = {}, metric: Metric = DEFAULT_METRIC): void {
     this.config = gradingConfig(overrides);
     this.level = { target, start };
+    this.pass.align = DEFAULT_ALIGN;
+    this.pass.metric = metric;
+    this.pass.resolution = METRIC_RES[metric];
     this.pass.setTarget(target);
     this.recalibrate();
   }

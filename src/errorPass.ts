@@ -5,9 +5,8 @@
 //   3. reduce.wgsl:     per direction, sum of w * d^2, sum of w and the largest d
 // only the six sums come back to the CPU; combine() in shapeDistance.ts turns them into RMS and Hausdorff
 // shapeDistance.ts is the CPU reference: same samples, same triangles, same weights
-// with metric 'paired' step 2 is paired.wgsl instead: the Paired distance, sample against the same sample;
-// with align on, align.wgsl first finds the best fit (turn and move the learner onto the Target) and the
-// Paired distance is measured after it. paired.wgsl runs once before it, for the sample areas align.wgsl needs
+// with metric 'paired' step 2 is paired.wgsl instead. With align on, paired.wgsl supplies areas to
+// align.wgsl, then either distance pass measures after the resulting rigid fit.
 import type { ControlNet } from './controlNet.ts';
 import { boundingDiagonal, combine, ERROR_RES, sampleSurface, type DistanceSums, type Metric } from './shapeDistance.ts';
 import { BufferSet } from './gpuBuffer.ts';
@@ -76,7 +75,7 @@ interface Direction {
   weights: GPUBuffer;   // f32 per sample of `from`
   pipeline: GPUComputePipeline;
   distanceGroup: GPUBindGroup;
-  alignGroup?: GPUBindGroup; // paired only: the best fit from these pairs
+  alignGroup?: GPUBindGroup; // paired samples supply the best fit
   reduceGroups: GPUBindGroup[];
   sampleCount: number;
   buffers: BufferSet;
@@ -99,6 +98,7 @@ export class ErrorPass {
   private learner?: SurfaceGrid;
   private diagonal = 1;
   private directions: Direction[] = [];
+  private alignmentDirection?: Direction;
   // counts up whenever the buffers of the heat source are replaced (new Level, Layout or grid)
   revision = 0;
 
@@ -119,8 +119,7 @@ export class ErrorPass {
     device.queue.writeBuffer(this.alignment, 0, IDENTITY_ALIGNMENT);
   }
 
-  // line up before measuring: the best fit (turn and move) of the Learner surface onto the Target, so only
-  // the shape counts. Only with the Paired distance: it needs the pairs of the same grid
+  // line up before measuring using the best fit of paired samples on the same grid
   get align(): boolean {
     return this.lineUp;
   }
@@ -131,7 +130,7 @@ export class ErrorPass {
   }
 
   private get aligning(): boolean {
-    return this.lineUp && this.kind === 'paired';
+    return this.lineUp;
   }
 
   // samples per direction of the error grid (before the knots are added); can change at any time
@@ -199,6 +198,8 @@ export class ErrorPass {
 
   private rebuildDirections(): void {
     for (const d of this.directions) d.buffers.destroy();
+    this.alignmentDirection?.buffers.destroy();
+    this.alignmentDirection = undefined;
     this.directions = [];
     this.revision++;
     if (!this.learner || !this.target) return;
@@ -209,8 +210,17 @@ export class ErrorPass {
       this.directions = [this.direction(this.learner, this.target, [0, 1], this.pipelines.paired)];
       return;
     }
+    if (this.learnerShift === 0 && this.sameGridLayout()) {
+      this.alignmentDirection = this.direction(this.learner, this.target, [], this.pipelines.paired);
+    }
     const { distance } = this.pipelines;
     this.directions = [this.direction(this.learner, this.target, [0], distance), this.direction(this.target, this.learner, [1], distance)];
+  }
+
+  private sameGridLayout(): boolean {
+    const a = this.learnerNet, b = this.targetNet;
+    return !!a && !!b && a.countU === b.countU && a.countV === b.countV && a.p === b.p && a.q === b.q
+      && a.knotsU.join() === b.knotsU.join() && a.knotsV.join() === b.knotsV.join();
   }
 
   private direction(from: SurfaceGrid, to: SurfaceGrid, slots: number[], pipeline: GPUComputePipeline): Direction {
@@ -220,7 +230,8 @@ export class ErrorPass {
     const buffers = new BufferSet(device);
     const distances = buffers.create('sample distances', STORAGE | COPY_SRC, count * 4);
     const weights = buffers.create('sample weights', STORAGE | COPY_SRC, count * 4);
-    const distanceParams = buffers.create('distance params', UNIFORM, new Uint32Array([from.resU, from.resV, to.resU, to.resV]));
+    const distanceParams = buffers.create('distance params', UNIFORM,
+      new Uint32Array([from.resU, from.resV, to.resU, to.resV, from === this.learner ? 1 : 0, 0, 0, 0]));
     const reduceParams = slots.map((slot) => buffers.create('reduce params', UNIFORM, new Uint32Array([count, slot])));
 
     const group = (pipeline: GPUComputePipeline, buffers: GPUBuffer[]) => device.createBindGroup({
@@ -235,9 +246,7 @@ export class ErrorPass {
       weights,
       sampleCount: count,
       pipeline,
-      distanceGroup: group(pipeline, paired
-        ? [distanceParams, from.positions, to.positions, distances, weights, this.alignment]
-        : [distanceParams, from.positions, to.positions, distances, weights]),
+      distanceGroup: group(pipeline, [distanceParams, from.positions, to.positions, distances, weights, this.alignment]),
       alignGroup: alignParams && group(this.pipelines.align, [alignParams, from.positions, to.positions, weights, this.alignment]),
       reduceGroups: reduceParams.map((params) => group(reduce, [params, distances, weights, this.results])),
       buffers,
@@ -248,24 +257,27 @@ export class ErrorPass {
   async measure(): Promise<GpuShapeDistance> {
     if (!this.learner || !this.target) throw new Error('ErrorPass needs a Target and a Learner surface first');
     if (this.directions.length === 0) throw new Error('The Paired distance needs the same Layout for the Learner surface and the Target');
+    if (this.aligning && this.kind === 'nearest' && !this.alignmentDirection) {
+      throw new Error('Aligned nearest distance needs the same Layout and sample grid for both surfaces');
+    }
     const device = this.device;
     const encoder = device.createCommandEncoder({ label: 'error pass' });
     const compute = encoder.beginComputePass({ label: 'error pass' });
     this.target.tessellate(compute);  // only if it changed (once per Level)
     this.learner.tessellate(compute); // only if the control points changed
+    const fitDirection = this.kind === 'paired' ? this.directions[0] : this.alignmentDirection;
+    if (this.aligning && fitDirection?.alignGroup) {
+      compute.setPipeline(fitDirection.pipeline);
+      compute.setBindGroup(0, fitDirection.distanceGroup);
+      compute.dispatchWorkgroups(Math.ceil(fitDirection.sampleCount / DISTANCE_WORKGROUP));
+      compute.setPipeline(this.pipelines.align);
+      compute.setBindGroup(0, fitDirection.alignGroup);
+      compute.dispatchWorkgroups(1);
+    }
     for (const d of this.directions) {
       compute.setPipeline(d.pipeline);
       compute.setBindGroup(0, d.distanceGroup);
       compute.dispatchWorkgroups(Math.ceil(d.sampleCount / DISTANCE_WORKGROUP));
-      if (this.aligning && d.alignGroup) {
-        // the best fit needs the sample areas of the pass above; then the distances again, lined up
-        compute.setPipeline(this.pipelines.align);
-        compute.setBindGroup(0, d.alignGroup);
-        compute.dispatchWorkgroups(1);
-        compute.setPipeline(d.pipeline);
-        compute.setBindGroup(0, d.distanceGroup);
-        compute.dispatchWorkgroups(Math.ceil(d.sampleCount / DISTANCE_WORKGROUP));
-      }
     }
     compute.setPipeline(this.pipelines.reduce);
     for (const d of this.directions) {
@@ -301,6 +313,7 @@ export class ErrorPass {
     this.target?.destroy();
     this.learner?.destroy();
     for (const d of this.directions) d.buffers.destroy();
+    this.alignmentDirection?.buffers.destroy();
     this.results.destroy();
     this.alignment.destroy();
   }
@@ -318,11 +331,13 @@ export async function measureLevel(device: GPUDevice, tessellatePipeline: GPUCom
   try {
     pass.resolution = res;
     pass.metric = metric;
-    pass.align = align;
+    // The shifted noise grid has no point pairs; the identical surfaces need no alignment.
+    pass.align = metric === 'paired' && align;
     pass.setTarget(target);
     pass.setLearner(target, metric === 'paired' ? 0 : 0.5);
     const noise = await pass.measure();
     pass.setLearner(start);
+    pass.align = align;
     return { noise, start: await pass.measure() };
   } finally {
     pass.destroy();

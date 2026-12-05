@@ -3,6 +3,7 @@
 import { flatControlNet, getPoint, setPoint, setWeight, type ControlNet } from './controlNet.ts';
 import { allShapes, revolve, type Shape } from './shapes.ts';
 import type { GradingConfig } from './grading.ts';
+import type { Metric } from './shapeDistance.ts';
 
 // the target is drawn this far to the right of the learner's surface (both are about 2 wide)
 export const TARGET_OFFSET = 2.8;
@@ -28,6 +29,7 @@ export interface Task {
   start: ControlNet;    // starting Learner surface, same Layout as the target
   tools: Tools;
   grading?: Partial<GradingConfig>; // changes to the grading factors for this Level
+  metric?: Metric;      // the default grader for this Level
 }
 
 const ALL_TOOLS: Tools = { movePoints: true, weights: true, knotInsertion: false };
@@ -112,8 +114,9 @@ export function weightsLevel(): Task {
 // how a library shape's starting surface differs from its Target: always flattened, and from the Tent on
 // it gets harder step by step, so the learner must fix more than one direction:
 //   difficulty 2-4  (Tent, Star, Ball):          flattened, and stretched wider in x
-//   difficulty 5-8  (Vase, House, Tree, Cup):    ... and narrower in y
-//   difficulty 9-11 (Mushroom, Boat, Car):       ... and leaning backwards (along y, away from the Target)
+//   difficulty 5-8  (Vase, House, Tree):         ... and narrower in y
+//   difficulty 9    (Mushroom):                  ... and leaning backwards (along y, away from the Target)
+//   Cup, Boat and Car start undistorted horizontally and only half as tall
 // all of these are affine, so the start keeps the Target's Layout and weights (ADR 0001)
 export interface StartChange {
   squash: number;  // z is multiplied by this (z = 0 stays)
@@ -150,15 +153,24 @@ export function changedStart(net: ControlNet, c: StartChange): ControlNet {
 
 const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+const COMPLEX_SHAPES = new Set(['star', 'house', 'tree', 'cup', 'mushroom', 'boat', 'car']);
+// Keep the maximum gap at 3% even when shifted-grid noise exceeds the fixed 0.2% tolerance.
+const COMPLEX_GRADING = { noiseFactor: 0, hausdorffFactor: 15 };
+const HALF_HEIGHT_START: StartChange = { squash: 0.5, stretchX: 1, stretchY: 1, lean: 0 };
+
 // a shape of the library as a Task; its id stays lower case (URL, saved progress), its title is capitalized
 export function shapeTask(shape: Shape): Task {
+  const complex = COMPLEX_SHAPES.has(shape.id);
   return {
     id: shape.id,
     title: `Shape ${shape.difficulty} · ${capitalized(shape.id)}`,
     text: `${shape.order}. ${capitalized(shape.concept)}.`,
     target: shape.net,
-    start: shape.start ?? changedStart(shape.net, startChange(shape.difficulty)),
+    start: shape.start ?? changedStart(shape.net,
+      shape.id === 'cup' || shape.id === 'boat' || shape.id === 'car' ? HALF_HEIGHT_START : startChange(shape.difficulty)),
     tools: ALL_TOOLS,
+    metric: complex ? 'nearest' : undefined,
+    grading: complex ? COMPLEX_GRADING : undefined,
   };
 }
 

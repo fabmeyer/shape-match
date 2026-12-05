@@ -3,13 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { flatControlNet, getPoint, setPoint, type ControlNet } from './controlNet.ts';
 import { ErrorPass, measureLevel } from './errorPass.ts';
 import { pairedDistance, PAIRED_RES, shapeDistance } from './shapeDistance.ts';
-import { allShapes } from './shapes.ts';
+import { allShapes, CAR_WHEELS } from './shapes.ts';
 import { allTasks, cloneNet } from './target.ts';
 import { calibrate, grade, gradingConfig } from './grading.ts';
 import { ERROR_RES } from './shapeDistance.ts';
 import { readBuffer, requestTestDevice } from './gpuTesting.ts';
 import { createTessellatePipeline } from './surfaceGrid.ts';
-import { rotate } from './alignment.ts';
+import { applyFit, rotate } from './alignment.ts';
 
 const RES = 16; // the CPU reference is brute force, small grids keep it fast
 
@@ -217,4 +217,116 @@ describe('lined-up error pass', () => {
     pass.setLearner(turned(task.target)); // the right shape in the wrong place counts as right
     expect(grade(await pass.measure(), calibration, config).stars).toBe(3);
   });
+});
+
+describe('aligned geometric distance', () => {
+  beforeAll(() => { pass.metric = 'nearest'; pass.align = true; pass.resolution = RES; });
+  afterAll(() => { pass.align = false; pass.metric = 'nearest'; pass.resolution = RES; });
+
+  it('matches geometric distances after the same paired fit, including both heatmap directions', async () => {
+    const target = shape('star');
+    const learner = moved(target, 0.4, -0.2);
+    const point = getPoint(learner, 15);
+    setPoint(learner, 15, [point[0] - 0.1, point[1], point[2]]);
+    const fit = pairedDistance(target, learner, RES, true).fit;
+    const aligned = cloneNet(learner);
+    for (let k = 0; k < aligned.countU * aligned.countV; k++) setPoint(aligned, k, applyFit(fit, getPoint(aligned, k)));
+    const cpu = shapeDistance(target, aligned, { res: RES });
+    pass.setTarget(target);
+    pass.setLearner(learner);
+    const gpu = await pass.measure();
+    expectClose(gpu.rms, cpu.rms);
+    expectClose(gpu.hausdorff, cpu.hausdorff);
+    expect(gpu.fit).toBeDefined();
+    const learnerGpu = new Float32Array(await readBuffer(device, pass.learnerDistances!));
+    const targetGpu = new Float32Array(await readBuffer(device, pass.targetDistances!));
+    for (const [actual, expected] of [[learnerGpu, cpu.learnerDistances], [targetGpu, cpu.targetDistances]] as const) {
+      expect(Math.max(...expected.map((d, k) => Math.abs(d - actual[k]))) / cpu.diagonal).toBeLessThan(SAMPLE_TOLERANCE);
+    }
+  });
+
+  it('aligns a rotated and moved shape and rejects incompatible grids instead of silently skipping alignment', async () => {
+    const target = shape('boat');
+    const learner = moved(target, 0.4, -0.2);
+    const q: [number, number, number, number] = [0, Math.sin(0.2), 0, Math.cos(0.2)];
+    for (let k = 0; k < learner.countU * learner.countV; k++) setPoint(learner, k, rotate(q, getPoint(learner, k)));
+    pass.setTarget(target);
+    pass.setLearner(learner);
+    expect((await pass.measure()).hausdorff).toBeLessThan(1e-5);
+    pass.setLearner(flatControlNet());
+    await expect(pass.measure()).rejects.toThrow(/same Layout and sample grid/);
+  });
+
+  it('rewards a relocated Star cap without accepting a badly displaced tip', async () => {
+    const task = allTasks().find((t) => t.id === 'star')!;
+    const config = gradingConfig(task.grading);
+    const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 }, config);
+    const capMoved = cloneNet(task.target);
+    for (const j of [0, capMoved.countV - 1]) {
+      for (let i = 0; i < capMoved.countU; i++) {
+        const k = j * capMoved.countU + i;
+        const [x, y, z] = getPoint(capMoved, k);
+        setPoint(capMoved, k, [x + 0.1, y, z]);
+      }
+    }
+    pass.setTarget(task.target);
+    pass.setLearner(capMoved);
+    const cap = await pass.measure();
+    expect(grade(cap, calibration, config).passed).toBe(true);
+    expect(pairedDistance(task.target, capMoved, RES, true).hausdorff).toBeGreaterThan(0.02);
+
+    const badTip = cloneNet(task.target);
+    for (const j of [1, 2]) {
+      const k = j * badTip.countU + 4;
+      const [x, y, z] = getPoint(badTip, k);
+      setPoint(badTip, k, [x - 0.3, y, z]);
+    }
+    pass.setLearner(badTip);
+    expect(grade(await pass.measure(), calibration, config).passed).toBe(false);
+  });
+
+  it('rejects a Boat with a missing cabin', async () => {
+    const task = allTasks().find((t) => t.id === 'boat')!;
+    const config = gradingConfig(task.grading);
+    const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 }, config);
+    const learner = cloneNet(task.target);
+    for (const i of [0, 1, learner.countU - 2, learner.countU - 1]) {
+      const k = 3 * learner.countU + i;
+      const [x, y] = getPoint(learner, k);
+      setPoint(learner, k, [x, y, 0.68]);
+    }
+    pass.setTarget(task.target);
+    pass.setLearner(learner);
+    expect(grade(await pass.measure(), calibration, config).passed).toBe(false);
+  });
+
+  it('rejects a Car with flattened wheels', async () => {
+    const task = allTasks().find((t) => t.id === 'car')!;
+    const config = gradingConfig(task.grading);
+    const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 }, config);
+    const learner = cloneNet(task.target);
+    for (let k = 0; k < learner.countU * learner.countV; k++) {
+      const [x, y, z] = getPoint(learner, k);
+      if (z < CAR_WHEELS.axle) setPoint(learner, k, [x, y, CAR_WHEELS.axle]);
+    }
+    pass.setTarget(task.target);
+    pass.setLearner(learner);
+    expect(grade(await pass.measure(), calibration, config).passed).toBe(false);
+  });
+
+  it.each(allTasks().filter((task) => task.metric === 'nearest'))(
+    '$id uses the actual grid: start fails, target passes, and the maximum limit stays at 3%',
+    async (task) => {
+      const config = gradingConfig(task.grading);
+      const level = await measureLevel(device, createTessellatePipeline(device), task.target, task.start, ERROR_RES, 'nearest', true);
+      const calibration = calibrate(level.noise, level.start, config);
+      expect(calibration.hausdorffTolerance * config.hausdorffFactor).toBeCloseTo(0.03, 6);
+      expect(grade(level.start, calibration, config).passed).toBe(false);
+      pass.resolution = ERROR_RES;
+      pass.setTarget(task.target);
+      pass.setLearner(task.target);
+      expect(grade(await pass.measure(), calibration, config).stars).toBe(3);
+    },
+    30000,
+  );
 });

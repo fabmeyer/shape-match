@@ -12,6 +12,14 @@ struct Params {
   fromResV : u32,
   toResU   : u32,
   toResV   : u32,
+  fromIsLearner : u32,
+};
+
+struct Alignment {
+  rotation      : vec4f,
+  learnerCentre : vec4f,
+  targetCentre  : vec4f,
+  transform     : mat4x4f,
 };
 
 @group(0) @binding(0) var<uniform> params : Params;
@@ -19,6 +27,7 @@ struct Params {
 @group(0) @binding(2) var<storage, read> toPositions : array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> distances : array<f32>;
 @group(0) @binding(4) var<storage, read_write> weights : array<f32>;
+@group(0) @binding(5) var<storage, read> alignment : Alignment;
 
 // squared distance from p to the triangle (a, b, c)
 // Ericson, Real-Time Collision Detection, 5.1.5: find the Voronoi region of p (a corner, an edge or the inside)
@@ -66,11 +75,15 @@ fn isDegenerate(a : vec3f, b : vec3f, c : vec3f) -> bool {
 }
 
 fn toPoint(i : u32, j : u32) -> vec3f {
-  return toPositions[j * params.toResU + i].xyz;
+  let p = toPositions[j * params.toResU + i];
+  if (params.fromIsLearner == 0u) { return (alignment.transform * vec4f(p.xyz, 1.0)).xyz; }
+  return p.xyz;
 }
 
 fn fromPoint(i : u32, j : u32) -> vec3f {
-  return fromPositions[j * params.fromResU + i].xyz;
+  let p = fromPositions[j * params.fromResU + i];
+  if (params.fromIsLearner != 0u) { return (alignment.transform * vec4f(p.xyz, 1.0)).xyz; }
+  return p.xyz;
 }
 
 // area of grid cell (i, j) of the "from" surface: its two triangles
@@ -89,7 +102,7 @@ fn cs_main(@builtin(global_invocation_id) id : vec3u) {
   if (s >= count) { return; }
   let i = s % params.fromResU;
   let j = s / params.fromResU;
-  let p = fromPositions[s].xyz;
+  let p = fromPoint(i, j);
 
   var best = 3.0e38;
   for (var tj = 0u; tj + 1u < params.toResV; tj++) {

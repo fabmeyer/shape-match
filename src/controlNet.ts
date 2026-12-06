@@ -8,6 +8,9 @@ export interface ControlNet {
   points: Float32Array; // (w*x, w*y, w*z, w), index j * countU + i
 }
 
+export const WEIGHT_MIN = 0.1;
+export const WEIGHT_MAX = 5;
+
 export function clampedUniformKnots(count: number, degree: number): number[] {
   const last = count + degree; // index of the last knot
   const spans = count - degree; // number of non-empty knot intervals

@@ -12,7 +12,10 @@ development, `?task=house` opens a Level directly on the Workbench, past the loc
 On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
 edits or replayed from the Title screen; completion or skipping is remembered in the browser.
 On the Workbench, **Display options → Tessellation** shows the triangles used to draw both
-surfaces. **Explore NURBS** contains the parameter, partition and formula views.
+surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
+Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**
+button suggests an editable point direction or weight change without reducing Stars.
+**Explore NURBS** contains the parameter, partition and formula views.
 
 ## Run
 
@@ -69,10 +72,12 @@ are imported with `?raw`.
 | `src/grader.ts` | Live grading and the Shape match check. The default is paired and lined up; complex shapes use lined-up nearest point. Developer → Grader switches it live |
 | `src/grading.ts` | Grading rules: Tolerance, Stars, Passed, Match (pure, one config) |
 | `src/taskPanel.ts` | Task panel: Match meter, live Stars, Hand in button |
-| `src/progress.ts` | Best per Level, unlocking, Hint cap, saved in `localStorage` |
+| `src/progress.ts` | Best per Level and unlocking, saved in `localStorage` |
 | `src/game.ts`, `src/resultScreen.ts`, `src/game.css` | Game screens: Title, Board, Order, Result after a Hand-in |
 | `src/tutorial.ts` | Guided Level 1, tutorial state and the separate weight illustration |
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
+| `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
+| `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
 | `src/debugLog.ts` | Event log and debug report |
 | `src/shapeChecks.ts` | Checks for the shape library (also run by `npm test`) |
 | `src/pointDrag.ts`, `src/arcball.ts` | Picking and dragging control points, the camera |

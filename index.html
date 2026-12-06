@@ -78,6 +78,13 @@
       box-shadow: 0 6px 16px #0008;
     }
     .toolbar-options .switch { padding: 6px; }
+    #targetPreviewBox {
+      position: fixed; right: 346px; bottom: 16px; z-index: 3; pointer-events: none;
+      width: 150px; padding: 5px; border: 1px solid #59616f; border-radius: 8px;
+      background: #16181d; color: #e6e8ec; text-align: center; font-size: 12px;
+    }
+    #targetPreview { display: block; width: 100%; aspect-ratio: 1; }
+    body.matching #targetPreviewBox { visibility: hidden; }
 
     #side {
       width: 330px; flex: none; box-sizing: border-box; padding: 4px 16px 16px;
@@ -257,6 +264,16 @@
         <span class="track"></span>
         Tessellation
       </label>
+      <label class="switch" title="Place the Target over your surface using the grader's Best fit">
+        <input id="toggleOverlay" type="checkbox" role="switch">
+        <span class="track"></span>
+        Overlay
+      </label>
+      <label class="switch" title="Show the Target in the corner">
+        <input id="toggleTargetPreview" type="checkbox" role="switch" checked>
+        <span class="track"></span>
+        Target preview
+      </label>
         </div>
       </details>
     </div>
@@ -268,6 +285,7 @@
       <p id="taskText"></p>
       <p id="taskTools" class="muted task-tools"></p>
       <p id="tutorialNotice" role="status" hidden></p>
+      <p id="overlayNotice" role="status" hidden></p>
       <div class="match">
         <div class="match-label"><span>Match</span><span id="matchValue">…</span></div>
         <div class="meter" role="presentation">
@@ -281,6 +299,8 @@
         <span id="bestStars" class="muted">No hand-in yet</span>
       </div>
       <button id="handIn" class="hand-in" disabled>Calibrating…</button>
+      <p><button id="hint" class="panel-button" type="button">Hint</button></p>
+      <p id="hintText" role="status" hidden></p>
     </section>
 
     <section>
@@ -423,6 +443,11 @@
       </details>
     </section>
   </aside>
+
+  <div id="targetPreviewBox" aria-label="Target preview">
+    <canvas id="targetPreview" aria-label="3D Target preview"></canvas>
+    <span>Target</span>
+  </div>
 
   <!-- game screens, in front of the Workbench (game.ts) -->
   <section id="titleScreen" class="screen" hidden>

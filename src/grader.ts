@@ -39,6 +39,7 @@ export class Grader {
   private calibrating: Promise<void> = Promise.resolve();
   private level?: { target: ControlNet; start: ControlNet };
   private levelId = 0;       // a calibration that finishes after the next Level loaded is dropped
+  private revision = 0;
 
   constructor(device: GPUDevice, tessellatePipeline: GPUComputePipeline) {
     this.device = device;
@@ -92,12 +93,14 @@ export class Grader {
   // a new Learner surface, possibly with another Layout
   setLearner(net: ControlNet): void {
     this.pass.setLearner(net);
+    this.revision++;
     this.dirty = true;
   }
 
   // the learner's control points changed (drag, weight, undo)
   learnerPointsChanged(points: Float32Array): void {
     this.pass.uploadLearnerPoints(points);
+    this.revision++;
     this.dirty = true;
   }
 
@@ -116,8 +119,9 @@ export class Grader {
     if (!this.dirty || this.measuring) return;
     this.measuring = true;
     this.dirty = false;
+    const revision = this.revision;
     this.measure()
-      .then((m) => this.onMeasured?.(m))
+      .then((m) => { if (revision === this.revision) this.onMeasured?.(m); })
       .catch((e) => this.onError?.(e))
       .finally(() => { this.measuring = false; });
   }
@@ -149,6 +153,7 @@ export class Grader {
 
   private recalibrate(): void {
     this.calibration = undefined;
+    this.revision++;
     this.dirty = true;
     if (!this.level) return;
     const id = ++this.levelId;
@@ -158,6 +163,7 @@ export class Grader {
         if (id !== this.levelId) return; // another Level loaded meanwhile
         this.calibration = calibrate(noise, startDistance, this.config);
         debugLog.log('calibration', { metric: this.pass.metric, align: this.pass.align, res: noise.res, noiseRms: noise.rms, noiseHausdorff: noise.hausdorff, ...this.calibration });
+        this.revision++;
         this.dirty = true; // grade the current surface now that the Level is calibrated
       })
       .catch((e) => this.onError?.(e));

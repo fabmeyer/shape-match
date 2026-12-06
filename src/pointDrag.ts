@@ -5,7 +5,7 @@ import { getPoint, setPoint, type ControlNet, type Point3 } from './controlNet.t
 const PICK_RADIUS_PX = 12;   // how close the mouse must be to a point to pick it
 const ARROW_RADIUS_PX = 9;   // how close the mouse must be to an arrow to grab it
 const ARROW_LENGTH = 0.16;   // arrow length as a fraction of the distance to the camera (constant size on screen)
-const LIMIT = 3;             // points stay inside [-LIMIT, LIMIT] in x, y and z
+export const POINT_LIMIT = 3; // points stay inside [-POINT_LIMIT, POINT_LIMIT]
 const AXES: Point3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 export interface Gizmo {
@@ -121,7 +121,7 @@ export class PointDragger {
       // keep every selected point inside the limits, without changing the shape of the group
       let delta = s - drag.s0;
       for (const p of drag.start.values()) {
-        delta = Math.min(LIMIT - p[drag.axis], Math.max(-LIMIT - p[drag.axis], delta));
+        delta = Math.min(POINT_LIMIT - p[drag.axis], Math.max(-POINT_LIMIT - p[drag.axis], delta));
       }
       if (!drag.moved) {
         if (delta === 0) return;

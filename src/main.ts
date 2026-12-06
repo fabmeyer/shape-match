@@ -1,7 +1,7 @@
 import { quat } from 'wgpu-matrix';
 import { initWebGPU } from './webgpu-init.ts';
 import { ArcballCamera, VIEW_LABELS, type ViewName } from './arcball.ts';
-import { getPoint, getWeight, setWeight, type ControlNet } from './controlNet.ts';
+import { getPoint, getWeight, setWeight, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './controlNet.ts';
 import { PointDragger } from './pointDrag.ts';
 import { History } from './history.ts';
 import { evaluate } from './nurbs.ts';
@@ -21,6 +21,9 @@ import { Tutorial } from './tutorial.ts';
 import { browserStorage, loadProgress } from './progress.ts';
 import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
+import { overlayTargetModel } from './overlay.ts';
+import { previewCamera, targetBounds } from './targetPreview.ts';
+import { findHint } from './hint.ts';
 import surfaceCode from './shaders/surface.wgsl?raw';
 import pointsCode from './shaders/points.wgsl?raw';
 import stemsCode from './shaders/stems.wgsl?raw';
@@ -30,6 +33,14 @@ import curvesCode from './shaders/curves.wgsl?raw';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName } = await initWebGPU(canvas);
+const previewCanvas = document.getElementById('targetPreview') as HTMLCanvasElement;
+const previewContext = (() => {
+  const context = previewCanvas.getContext('webgpu');
+  if (!context) throw new Error('Failed to get the Target preview WebGPU context.');
+  return context;
+})();
+previewContext.configure({ device, format, alphaMode: 'opaque' });
+let previewDepth: GPUTexture | undefined;
 
 // debugging (debugLog.ts): every error ends up in the log; ?debug also echoes the log to the console
 debugLog.echo = new URLSearchParams(location.search).has('debug');
@@ -80,6 +91,11 @@ const cameraBuffer = device.createBuffer({
   size: cameraData.byteLength,
   usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 });
+const previewCameraBuffer = device.createBuffer({
+  label: 'Target preview camera',
+  size: cameraData.byteLength,
+  usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+});
 
 // ---------------------------------------------------------
 // Pipelines (shared by both surfaces, independent of the Layout)
@@ -112,7 +128,8 @@ function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost' | 'fs_
         : { format }],
     },
     primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: 'none' },
-    depthStencil: { format: 'depth24plus', depthWriteEnabled: !ghost && !wire, depthCompare: wire ? 'less-equal' : 'less' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: !ghost && !wire,
+      depthCompare: wire || ghost ? 'less-equal' : 'less', depthBias: ghost ? -1 : 0 },
   });
 }
 const surfacePipeline = surfacePipelineWith('fs_main');
@@ -198,6 +215,7 @@ function colorBuffer(label: string, rgb: [number, number, number]): GPUBuffer {
 }
 const learnerColorBuffer = colorBuffer('learner colour', [0.45, 0.55, 0.75]);
 const targetColorBuffer = colorBuffer('target colour', [0.85, 0.58, 0.38]);
+const previewColorBuffer = colorBuffer('Target preview colour', [0.85, 0.58, 0.38]);
 
 // ---------------------------------------------------------
 // Buffers that don't depend on the Layout
@@ -207,6 +225,7 @@ const targetColorBuffer = colorBuffer('target colour', [0.85, 0.58, 0.38]);
 const FLAG_SELECTED = 1;
 const FLAG_ACTIVE = 2;
 const FLAG_MARKER = 4;
+const FLAG_HINT = 32;
 
 // the surface point S(u, v) of the parameter space view, drawn like a control point
 const markerData = new Float32Array(4);
@@ -270,7 +289,13 @@ const gizmoBindGroup = device.createBindGroup({
 const grader = new Grader(device, tessellatePipeline);
 const distanceInfo = document.getElementById('distanceInfo') as HTMLParagraphElement;
 const errorResSelect = document.getElementById('errorRes') as HTMLSelectElement;
-errorResSelect.addEventListener('change', () => { grader.resolution = Number(errorResSelect.value); });
+errorResSelect.addEventListener('change', () => {
+  grader.resolution = Number(errorResSelect.value);
+  lastMeasurement = undefined;
+  gradeCurrent = false;
+  updateHint();
+  updateOverlayNotice();
+});
 // the grader: switching it also picks its error grid (64 for nearest point, 128 for the same grid point)
 // 'aligned' = the same grid point after the best fit; 'nearest-aligned' uses the same fit for nearest points
 const metricSelect = document.getElementById('metric') as HTMLSelectElement;
@@ -283,6 +308,10 @@ metricSelect.addEventListener('change', () => {
   const choice = metricSelect.value;
   grader.align = choice === 'aligned' || choice === 'nearest-aligned';
   grader.metric = (choice === 'aligned' ? 'paired' : choice === 'nearest-aligned' ? 'nearest' : choice) as Metric;
+  lastMeasurement = undefined;
+  gradeCurrent = false;
+  updateHint();
+  updateOverlayNotice();
   errorResSelect.value = String(grader.resolution);
   debugLog.log('grader', { metric: grader.metric, align: grader.align, res: grader.resolution });
 });
@@ -300,6 +329,9 @@ grader.onMeasured = (m) => {
     debugLog.log('measure', { stars: m.grade.stars, match: round(m.grade.match), rms: m.distance.rms, hausdorff: m.distance.hausdorff });
   }
   lastMeasurement = m;
+  gradeCurrent = true;
+  updateHint();
+  updateOverlayNotice();
 };
 const round = (x: number, digits = 3) => Number(x.toFixed(digits));
 
@@ -423,6 +455,8 @@ let task: Task = requested ?? tasks[0];
 let net: ControlNet = cloneNet(task.start); // the Learner surface
 let learner: SurfaceGpu | undefined;
 let target: SurfaceGpu | undefined;
+let previewTarget: SurfaceGpu | undefined;
+let previewBounds = targetBounds(task.target);
 let flagData = new Uint32Array(0);
 let walkerPointBuffer: GPUBuffer | undefined;
 let walkerFlagBuffer: GPUBuffer | undefined;
@@ -441,6 +475,13 @@ let showSolution = false; // control points of the target
 let showWalkers = false;  // row curves, walkers and iso-curve at the current (u, v)
 let showMarker = true;    // the pink dot S(u, v) on the surface
 let showTessellation = false;
+let showOverlay = false;
+let showPreview = true;
+let gradeCurrent = false;
+let hintVisible = false;
+let hintIndex: number | undefined;
+const hintText = document.getElementById('hintText') as HTMLElement;
+const overlayNotice = document.getElementById('overlayNotice') as HTMLElement;
 
 const undoSteps = new History();
 
@@ -494,8 +535,10 @@ function beginEdit(kind: string, data?: Record<string, unknown>) {
 function pointsChanged() {
   learner!.uploadPoints(net.points);
   grader.learnerPointsChanged(net.points);
+  gradeCurrent = false;
   updateMath();
   updateWeightPanel();
+  updateHint();
 }
 
 function selectionChanged() {
@@ -532,6 +575,7 @@ function uploadWalkers() {
 function uploadFlags() {
   flagData.fill(0);
   for (const k of visibleSelection()) flagData[k] |= FLAG_SELECTED;
+  if (hintIndex !== undefined) flagData[hintIndex] |= FLAG_HINT;
   // the awake control points belong to the surface point: marked only while it is shown
   if (showMarker) {
     for (let l = 0; l <= net.q; l++) {
@@ -541,6 +585,33 @@ function uploadFlags() {
     }
   }
   learner!.uploadFlags(flagData);
+}
+
+function updateHint() {
+  if (!hintVisible) return;
+  hintIndex = undefined;
+  if (gradeCurrent && lastMeasurement?.grade?.stars === 3) {
+    hintText.textContent = 'Your shape is close enough for three Stars.';
+  } else {
+    const hint = findHint(net, task.target, task.tools);
+    if (hint.kind === 'unavailable') {
+      hintText.textContent = 'A Hint is unavailable because the Layouts differ.';
+    } else if (hint.kind === 'none') {
+      hintText.textContent = 'No useful Hint is available for the tools in this Level.';
+    } else {
+      hintIndex = hint.index;
+      const point = `P(${hint.index % net.countU}, ${Math.floor(hint.index / net.countU)})`;
+      const what = hint.kind === 'point' ? `its ${['x', 'y', 'z'][hint.axis]} position` : 'its weight';
+      hintText.textContent = `${point}: ${hint.direction} ${what}. This is one possible change, not the only solution.`;
+    }
+  }
+  uploadFlags();
+}
+
+function updateOverlayNotice() {
+  const waiting = showOverlay && grader.align && !lastMeasurement?.distance.fit;
+  overlayNotice.hidden = !waiting;
+  overlayNotice.textContent = waiting ? 'Waiting for the Best fit…' : '';
 }
 
 function undo() {
@@ -577,7 +648,7 @@ async function copyDebugReport() {
     state: {
       mode,
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
-      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showTessellation },
+      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showTessellation, showOverlay, showPreview },
       grader: grader.metric,
       lineUp: grader.align,
       errorGrid: grader.resolution,
@@ -628,9 +699,6 @@ window.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------
 // Weights
 // ---------------------------------------------------------
-
-const WEIGHT_MIN = 0.1; // weights must stay > 0
-const WEIGHT_MAX = 5;
 
 // the slider is exponential (as in Shene's curve tool): it moves log(w), so the range 0.1 ... 1 gets as
 // much room as 1 ... 5 and small weights like √2/2 can be set precisely; the number field stays linear
@@ -693,6 +761,7 @@ for (const input of [weightSlider, weightNumber]) {
 // (also needed inside a Level when knot insertion changes the Layout)
 function setLearner(next: ControlNet) {
   net = next;
+  gradeCurrent = false;
   learner?.destroy();
   learner = new SurfaceGpu(device, pipelines, cameraBuffer, learnerColorBuffer, net);
   flagData = new Uint32Array(learner.pointCount);
@@ -730,12 +799,17 @@ function setLearner(next: ControlNet) {
   partitionV.setBasis(net.countV, net.q, net.knotsV);
   updateMath();
   updateWeightPanel();
+  updateHint();
 }
 
 function loadTask(next: Task) {
   task = next;
   camera.reset(startDistance());
   lastMeasurement = undefined;
+  gradeCurrent = false;
+  hintVisible = false;
+  hintIndex = undefined;
+  hintText.hidden = true;
   heatScaleKnown = false; // the new Level's scale comes with its calibration
   debugLog.log('level', { id: task.id, title: task.title });
   taskPanel.setTask(task.title, task.text, toolsText(task.tools));
@@ -744,10 +818,14 @@ function loadTask(next: Task) {
   target?.destroy();
   target = new SurfaceGpu(device, pipelines, cameraBuffer, targetColorBuffer, task.target,
     shiftedPoints(task.target, TARGET_OFFSET));
+  previewTarget?.destroy();
+  previewTarget = new SurfaceGpu(device, pipelines, previewCameraBuffer, previewColorBuffer, task.target);
+  previewBounds = targetBounds(task.target);
   grader.setLevel(task.target, task.start, task.grading, task.metric); // unshifted Target
   syncGraderControls();
   // the target's control points (solution switch) are never selected: all flags stay 0
   setLearner(cloneNet(task.start));
+  updateOverlayNotice();
 }
 
 // the game screens in front of the Workbench: Title, Board, Order, Result (game.ts)
@@ -857,6 +935,28 @@ walkersSwitch.addEventListener('change', () => {
 const tessellationSwitch = document.getElementById('toggleTessellation') as HTMLInputElement;
 tessellationSwitch.checked = false;
 tessellationSwitch.addEventListener('change', () => { showTessellation = tessellationSwitch.checked; });
+const overlaySwitch = document.getElementById('toggleOverlay') as HTMLInputElement;
+overlaySwitch.checked = false;
+overlaySwitch.addEventListener('change', () => {
+  showOverlay = overlaySwitch.checked;
+  updateOverlayNotice();
+});
+const previewSwitch = document.getElementById('toggleTargetPreview') as HTMLInputElement;
+const previewBox = document.getElementById('targetPreviewBox') as HTMLElement;
+previewSwitch.checked = true;
+previewSwitch.addEventListener('change', () => {
+  showPreview = previewSwitch.checked;
+  previewBox.hidden = !showPreview;
+});
+document.getElementById('hint')!.addEventListener('click', () => {
+  hintVisible = true;
+  hintText.hidden = false;
+  if (!showPoints) {
+    pointsSwitch.checked = true;
+    pointsSwitch.dispatchEvent(new Event('change'));
+  }
+  updateHint();
+});
 document.getElementById('learningTools')!.addEventListener('toggle', () => {
   paramView.draw();
   updateMath();
@@ -882,6 +982,7 @@ updateMath();
 function frame() {
   const learnerGpu = learner!;
   const targetGpu = target!;
+  const previewGpu = previewTarget!;
   cameraData.set(camera.viewProjection(canvas.width / canvas.height), 0);
   cameraData.set(camera.eyeHomogeneous, 16); // w = 0 in the straight-on views: orthographic
   cameraData.set([canvas.width, canvas.height, 0, 0], 20);
@@ -905,16 +1006,22 @@ function frame() {
     device.queue.writeBuffer(learnerColorBuffer, 16, models.learner as Float32Array<ArrayBuffer>);
     device.queue.writeBuffer(targetColorBuffer, 16, models.target as Float32Array<ArrayBuffer>);
     ghostTarget = slide > 0;
+  } else {
+    const model = showOverlay ? overlayTargetModel(lastMeasurement?.distance.fit, TARGET_OFFSET) : IDENTITY;
+    device.queue.writeBuffer(targetColorBuffer, 16, model as Float32Array<ArrayBuffer>);
+    ghostTarget = showOverlay;
   }
+  const targetReady = !showOverlay || !grader.align || !!lastMeasurement?.distance.fit || !!matchShow;
   const helpers = !matchShow;
 
   const encoder = device.createCommandEncoder();
 
   // evaluate a surface again, but only if its control points changed
-  if (learnerGpu.dirty || targetGpu.dirty) {
+  if (learnerGpu.dirty || targetGpu.dirty || (showPreview && previewGpu.dirty)) {
     const compute = encoder.beginComputePass();
     learnerGpu.tessellate(compute);
     targetGpu.tessellate(compute);
+    if (showPreview) previewGpu.tessellate(compute);
     compute.end();
   }
 
@@ -934,10 +1041,10 @@ function frame() {
   });
 
   learnerGpu.drawSurface(pass, currentHeatGroup());
-  targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
+  if (targetReady) targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
   if (showTessellation) {
     learnerGpu.drawTessellation(pass);
-    targetGpu.drawTessellation(pass);
+    if (targetReady) targetGpu.drawTessellation(pass);
   }
 
   if (helpers && showWalkers) {
@@ -952,7 +1059,7 @@ function frame() {
   if (helpers && showPoints) learnerGpu.drawStems(pass);
   if (helpers && showPolygon) learnerGpu.drawPolygon(pass);
 
-  if (helpers && showSolution) {
+  if (helpers && showSolution && !showOverlay) {
     if (showPolygon) targetGpu.drawPolygon(pass);
     targetGpu.drawPoints(pass);
   }
@@ -978,6 +1085,27 @@ function frame() {
   }
 
   pass.end();
+
+  if (showPreview) {
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.floor(previewCanvas.clientWidth * dpr));
+    const height = Math.max(1, Math.floor(previewCanvas.clientHeight * dpr));
+    if (!previewDepth || previewCanvas.width !== width || previewCanvas.height !== height) {
+      previewCanvas.width = width;
+      previewCanvas.height = height;
+      previewDepth?.destroy();
+      previewDepth = device.createTexture({ size: [width, height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    }
+    device.queue.writeBuffer(previewCameraBuffer, 0, previewCamera(previewBounds, camera.orientation, camera.view, camera.fovY, width, height));
+    const previewPass = encoder.beginRenderPass({
+      colorAttachments: [{ view: previewContext.getCurrentTexture().createView(),
+        clearValue: { r: 0.07, g: 0.07, b: 0.09, a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+      depthStencilAttachment: { view: previewDepth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+    });
+    previewGpu.drawSurface(previewPass);
+    if (showTessellation) previewGpu.drawTessellation(previewPass);
+    previewPass.end();
+  }
   device.queue.submit([encoder.finish()]);
 
   grader.update();

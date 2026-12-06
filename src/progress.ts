@@ -4,8 +4,6 @@
 import type { Stars } from './grading.ts';
 
 const STORAGE_KEY = 'shape-match/progress/v1';
-const HINT_CAP: Stars = 2; // using a Hint caps the Level at 2★
-
 export interface LevelBest {
   stars: Stars;
   match: number; // percent
@@ -19,7 +17,7 @@ export interface Progress {
 // what a Hand-in brings to the Result screen
 export interface HandInResult {
   levelId: string;
-  stars: Stars;        // after the Hint cap
+  stars: Stars;
   match: number;
   passed: boolean;
   best: LevelBest;     // the Best after this Hand-in
@@ -51,7 +49,7 @@ function better(a: LevelBest, b: LevelBest | undefined): boolean {
 }
 
 export function recordHandIn(p: Progress, levelId: string, grade: { stars: Stars; match: number }): { progress: Progress; result: HandInResult } {
-  const stars = (p.hintUsed[levelId] ? Math.min(grade.stars, HINT_CAP) : grade.stars) as Stars;
+  const stars = grade.stars;
   const previous = p.best[levelId];
   const handedIn: LevelBest = { stars, match: grade.match };
   const improved = better(handedIn, previous);

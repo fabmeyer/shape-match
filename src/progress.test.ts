@@ -49,10 +49,13 @@ describe('recordHandIn', () => {
     expect(better.progress.best.leaf).toEqual({ stars: 2, match: 90 });
   });
 
-  it('caps the Level at 2 Stars once a Hint was used', () => {
+  it('does not cap Stars on previously hinted Levels or rewrite an earlier Best', () => {
     const p = useHint(emptyProgress(), 'leaf');
-    const { result } = recordHandIn(p, 'leaf', { stars: 3, match: 100 });
-    expect(result.stars).toBe(2);
+    p.best.leaf = { stars: 2, match: 90 };
+    const { result, progress } = recordHandIn(p, 'leaf', { stars: 3, match: 100 });
+    expect(p.best.leaf).toEqual({ stars: 2, match: 90 });
+    expect(progress.best.leaf).toEqual({ stars: 3, match: 100 });
+    expect(result.stars).toBe(3);
     expect(result.passed).toBe(true);
   });
 

@@ -5,9 +5,8 @@ Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSA
 ## Agreed next steps
 
 The sections below preserve the original project plan and may not reflect the current implementation.
-The following changes are agreed. The tutorial, Workbench grouping and tessellation view are
-implemented; overlay, preview, Hints, randomization and grading changes remain planned. Prioritize
-the remaining visualization and Hints before randomization and grading changes.
+The following changes are agreed. The tutorial, Workbench grouping, visualizations and Hints are
+implemented; randomization and grading changes remain planned.
 
 - **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
   rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
@@ -18,13 +17,13 @@ the remaining visualization and Hints before randomization and grading changes.
 - **Workbench (implemented):** keep the Task, Match, Hand in, editing and view controls prominent; group advanced
   math and Developer tools in collapsible sections. Keep the selected point's weight visible and
   editable where the Level permits it. Target desktop Chrome and Edge with WebGPU and mouse input.
-- **Visualizations:** independently toggle the actual rendered triangle wireframe (implemented), a Best-fit overlay,
+- **Visualizations (implemented):** independently toggle the actual rendered triangle wireframe, a Best-fit overlay,
   and a corner Target preview synchronized with the main camera's rotation. In the overlay, the Target
   is translucent and its control net is hidden; editing remains usable and disabling the overlay
   restores the side-by-side view without changing control points. Show tessellation on both visible
   surfaces, including overlay and preview. Tessellation and overlay default off, preview on; toggles
   reset on each visit and each new Level starts in Perspective.
-- **Hints:** offer unlimited on-demand Hints without a Star penalty. Highlight an editable point and
+- **Hints (implemented):** offer unlimited on-demand Hints without a Star penalty. Highlight an editable point and
   suggest an axis direction or weight increase/decrease without the exact Target value. Update as the
   learner edits, explain that the suggestion is one possible parameter change, and report when no
   useful Hint is available. If the learner has three Stars, say the shape is close enough. Remove the
@@ -64,7 +63,7 @@ Priorities until 17.12: (1) error pass + evaluation, (2) Levels with the Solved 
 - **Stars**: 3★ ≤ τ, 2★ ≤ 3τ, 1★ ≤ 10τ. The factors live in a config and get tuned after a playtest.
 - **Live grading, then Hand-in**: the Match and the Stars update live while the learner edits, so they see at once whether a move helped. When they are happy, they hand the surface in. The Hand-in runs the Shape match check: the error pass computes the Shape distance of the handed-in surface once more and gives Match, Stars and a verdict, Passed (at least 1★) or Not passed. A passing Hand-in Solves the Level, which unlocks the next one.
 - **When the error pass runs**: only when the net changes, on its own grid (64² by default, adjustable), separate from the 128² render grid. The heatmap is interpolated onto the surface.
-- **Parameter comparison** (control points, weights, knots) is used only for Hints and as a reference in the evaluation. It is off as soon as the learner's Layout differs from the Target's.
+- **Parameter comparison** (control points and weights) is used for Hints. It is off as soon as the learner's Layout, including its knot vectors, differs from the Target's.
 
 ## 3. Evaluation
 
@@ -137,7 +136,7 @@ Not possible as one surface: a house with a separate roof, a tree with a separat
 
 **Hand-in and Result**: handing in is the reward moment. The Result screen shows the learner's score for this Hand-in (the Match in percent and the Stars) and their Best for the Level (the hi-score, nice to have), with a "New best!" marker when they beat it. When it Passed, the Level is Solved: the next Level unlocks, the object goes on the Shelf, and after a short countdown the game routes to the next Level automatically ("Next Level" skips the wait, "Stay and try for more Stars" cancels it). When it Not passed, they get an encouraging "Not passed yet" and go back to the Workbench with their surface unchanged.
 
-**Rewards**: 1–3 Stars per Level, and 1★ unlocks the next space on the Board. The Board shows each Level's best Stars. Using a Hint caps that Level at 2★.
+**Rewards**: 1–3 Stars per Level, and 1★ unlocks the next space on the Board. The Board shows each Level's best Stars. Hints do not cap Stars.
 
 **Look**: a cozy illustrated frame in a warm palette (wood, brass, paper), rounded game UI, a title font with character, and Customer portraits with speech bubbles. The 3D view sits on a work table with a soft contact shadow, a background gradient and a rim light. Art: CC0 packs (for example Kenney.nl) plus our own SVG. No 3D workshop scene.
 
@@ -149,7 +148,7 @@ Not possible as one surface: a house with a separate roof, a tree with a separat
 
 - **Task panel**: the Order text, the live Match meter, Stars, and a **Hand in** button. It is always enabled and looks "ready" once handing in would give at least 1★.
 - **Heatmap** switch.
-- **Hint** button: points at the point, weight or knot that is furthest off.
+- **Hint** button: suggests an actionable control point or weight change.
 - **Performance** panel, collapsible: ms per pass (timestamp queries), FPS, sample counts of render and error pass, adapter name.
 - **Weight slider** on an exponential scale (taken from Shene's tool).
 

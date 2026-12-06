@@ -2,8 +2,8 @@
 
 A learning game in which students reshape a NURBS surface until it matches a target surface, level by level.
 
-Definitions describe the current game. Agreed future changes, including RMS-only grading and
-Hints without a Star penalty, are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
+Definitions describe the current game. Agreed future changes, including RMS-only grading,
+are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
 
 ## Shapes
 
@@ -42,7 +42,7 @@ The Shape distance shown to the learner as a percentage, where 100 % means the R
 _Avoid_: Similarity, accuracy
 
 **Parameter comparison**:
-A comparison of the control points, weights and knots of the Learner surface and the Target, used for hints. It only makes sense while both still share the same Layout.
+A comparison of the control points and weights of the Learner surface and the Target, used for Hints. It only makes sense while both still share the same Layout, including their knot vectors.
 _Avoid_: Direct comparison, parameter distance
 
 **Noise floor**:
@@ -78,7 +78,7 @@ The highest Stars and Match the learner has handed in for a Level, shown on the 
 _Avoid_: Record, top score
 
 **Hint**:
-A pointer to the control point, weight or knot that differs most from the Target, found by Parameter comparison.
+An actionable suggestion to change a control point's position or weight, found by Parameter comparison. It is one possible change, not necessarily the only solution, and does not reduce Stars.
 _Avoid_: Tip, help
 
 ## Progression

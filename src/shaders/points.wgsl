@@ -17,6 +17,7 @@ const ACTIVE   : u32 = 2u; // influences the surface at the current (u, v)
 const MARKER   : u32 = 4u; // not a control point: the surface point S(u, v)
 const WALKER   : u32 = 8u; // not a control point: a walker on a row curve that counts at v
 const FAINT    : u32 = 16u; // a walker on a row that does not count at v
+const HINT     : u32 = 32u;
 
 const RADIUS_PX : f32 = 6.0;
 const SELECTED_RADIUS_PX : f32 = 9.0;
@@ -35,7 +36,7 @@ fn vs_main(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -
   );
   let corner = corners[vi];
   let flag = flags[ii];
-  let radius = select(RADIUS_PX, SELECTED_RADIUS_PX, (flag & SELECTED) != 0u);
+  let radius = select(RADIUS_PX, SELECTED_RADIUS_PX, (flag & (SELECTED | HINT)) != 0u);
 
   let Pw = controlPoints[ii];
   var clip = camera.viewProjection * vec4f(Pw.xyz / Pw.w, 1.0);
@@ -63,6 +64,7 @@ fn fs_main(in : VertexOut) -> @location(0) vec4f {
   var rimColor = vec3f(0.1);
   if ((in.flag & ACTIVE) != 0u) { rimColor = vec3f(0.3, 0.9, 1.0); }      // cyan ring: active at (u, v)
   if ((in.flag & MARKER) != 0u) { rimColor = vec3f(1.0); }
+  if ((in.flag & HINT) != 0u) { rimColor = vec3f(0.85, 0.35, 1.0); }
 
   let rim = smoothstep(0.55, 0.7, r);
   return vec4f(mix(fill, rimColor, rim), 1.0);

@@ -81,7 +81,7 @@ export function netFromData(d: NetData): ControlNet {
 export interface DebugReport {
   app: { version: string; createdAt: string; url: string };
   environment: { userAgent: string; adapter?: string; screen?: string };
-  task: { id: string; title: string };
+  task: { id: string; title: string; startSeed?: number };
   learner: NetData;    // the learner's surface right now
   state: Record<string, unknown>; // camera, mode, calibration, last grade, progress, ...
   log: LogEntry[];

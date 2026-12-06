@@ -8,7 +8,7 @@ import {
   type LevelBest, type Progress, type ProgressStorage,
 } from './progress.ts';
 import { showResult } from './resultScreen.ts';
-import { debugLog } from './debugLog.ts';
+import { debugLog, errorMessage } from './debugLog.ts';
 import { starText } from './taskPanel.ts';
 import type { Task } from './target.ts';
 
@@ -22,6 +22,7 @@ export interface GameHost {
   shouldOfferTutorial(): boolean;
   startTutorial(): void;
   dismissTutorial(): void;
+  prepareAttempt(task: Task, seed?: number): Promise<Task>;
 }
 
 type ScreenName = 'title' | 'board' | 'order' | 'result';
@@ -39,6 +40,7 @@ export class Game {
   private progress: Progress;
   private stopResult?: () => void;
   private screens: Record<ScreenName, HTMLElement>;
+  private attemptRequest = 0;
 
   constructor(tasks: Task[], host: GameHost, storage: ProgressStorage | null) {
     this.tasks = tasks;
@@ -63,6 +65,7 @@ export class Game {
 
   // which screen is in front; null = the Workbench
   private show(name: ScreenName | null): void {
+    this.attemptRequest++;
     this.stopResult?.();
     this.stopResult = undefined;
     for (const [key, el] of Object.entries(this.screens)) el.hidden = key !== name;
@@ -108,20 +111,51 @@ export class Game {
 
   showOrder(task: Task): void {
     if (!isUnlocked(this.progress, this.order, task.id)) return; // locked Levels can't be opened
+    this.presentOrder(task);
+  }
+
+  private presentOrder(task: Task): void {
     document.getElementById('orderTitle')!.textContent = task.title;
     document.getElementById('orderText')!.textContent = task.text;
     const best = this.progress.best[task.id];
     document.getElementById('orderBest')!.textContent = best
       ? `Your best: ${starText(best.stars)} ${best.match.toFixed(1)} %`
       : 'A new order: nobody has made this one yet.';
-    const start = document.getElementById('orderStart')!;
+    const start = document.getElementById('orderStart') as HTMLButtonElement;
+    start.disabled = false;
+    const status = document.getElementById('orderStatus')!;
+    status.hidden = true;
+    status.textContent = '';
     start.onclick = () => this.play(task);
     this.show('order');
     start.focus();
   }
 
   // the Task on the Workbench (also the developer shortcut ?task=<id>)
-  play(task: Task): void {
+  play(task: Task, seed?: number): void {
+    if (task.randomStart) {
+      this.presentOrder(task);
+      const request = ++this.attemptRequest;
+      const start = document.getElementById('orderStart') as HTMLButtonElement;
+      const status = document.getElementById('orderStatus')!;
+      start.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Preparing a new starting surface…';
+      this.host.prepareAttempt(task, seed).then((attempt) => {
+        if (request !== this.attemptRequest) return;
+        this.openWorkbench(attempt);
+      }).catch((error: unknown) => {
+        if (request !== this.attemptRequest) return;
+        debugLog.log('error', { in: 'start attempt', level: task.id, message: errorMessage(error) });
+        status.textContent = `Could not start this Level: ${errorMessage(error)} Try again.`;
+        start.disabled = false;
+      });
+      return;
+    }
+    this.openWorkbench(task);
+  }
+
+  private openWorkbench(task: Task): void {
     this.host.loadTask(task);
     this.host.showBest(this.progress.best[task.id]);
     this.show(null);

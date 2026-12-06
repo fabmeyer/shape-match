@@ -18,7 +18,9 @@ describe('grade', () => {
   it('gives Stars by the RMS: 3 within τ, 2 within 3τ, 1 within 10τ, else 0', () => {
     const stars = (rms: number) => grade({ rms, hausdorff: 0 }, c).stars;
     expect(stars(0.002)).toBe(3);
+    expect(stars(0.002001)).toBe(2);
     expect(stars(0.006)).toBe(2);
+    expect(stars(0.006001)).toBe(1);
     expect(stars(0.02)).toBe(1);
     expect(stars(0.0201)).toBe(0);
   });
@@ -28,10 +30,11 @@ describe('grade', () => {
     expect(grade({ rms: 0.03, hausdorff: 0 }, c).passed).toBe(false);
   });
 
-  it('fails a surface that is fine on average but wrong in one spot (Hausdorff bound)', () => {
-    const g = grade({ rms: 0.001, hausdorff: 0.05 }, c); // RMS alone would give 3 Stars
-    expect(g.stars).toBe(0);
-    expect(g.passed).toBe(false);
+  it('grades by RMS even when a localized gap is large', () => {
+    const g = grade({ rms: 0.001, hausdorff: 0.5 }, c);
+    expect(g.stars).toBe(3);
+    expect(g.passed).toBe(true);
+    expect(g.hausdorff).toBe(0.5);
   });
 
   it('takes the factors from the config, which a Level can override', () => {

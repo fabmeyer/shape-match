@@ -10,6 +10,7 @@ import { ERROR_RES } from './shapeDistance.ts';
 import { readBuffer, requestTestDevice } from './gpuTesting.ts';
 import { createTessellatePipeline } from './surfaceGrid.ts';
 import { applyFit, rotate } from './alignment.ts';
+import { prepareAttempt } from './attempt.ts';
 
 const RES = 16; // the CPU reference is brute force, small grids keep it fast
 
@@ -46,6 +47,37 @@ beforeAll(async () => {
   pass.resolution = RES;
 });
 afterAll(() => pass.destroy());
+
+describe('random attempt calibration', () => {
+  it.each(['leaf', 'tent'])('%s can generate unsolved starts across several seeds', async (id) => {
+    const task = allTasks().find((candidate) => candidate.id === id)!;
+    for (const seed of [0, 1, 2, 3]) {
+      const attempt = await prepareAttempt(task, seed, (candidate) =>
+        measureLevel(device, createTessellatePipeline(device), task.target, candidate, PAIRED_RES, 'paired', true));
+      expect(attempt.startSeed).toBe(seed);
+    }
+  }, 30000);
+
+  it.each(allTasks().filter((task) => task.randomStart))('$id produces an unsolved start on its actual grader', async (task) => {
+    let measured: Awaited<ReturnType<typeof measureLevel>> | undefined;
+    let baselineRms: number | undefined;
+    const metric = task.metric ?? 'paired';
+    const start = await prepareAttempt(task, 123456, async (candidate) => {
+      measured = await measureLevel(device, createTessellatePipeline(device), task.target, candidate,
+        metric === 'paired' ? PAIRED_RES : ERROR_RES, metric, true);
+      baselineRms ??= measured.start.rms;
+      return measured;
+    });
+    expect(measured).toBeDefined();
+    const calibration = calibrate(measured!.noise, measured!.start, gradingConfig(task.grading));
+    const result = grade(measured!.start, calibration, gradingConfig(task.grading));
+    expect(result.passed).toBe(false);
+    expect(result.match).toBe(0);
+    expect(result.rms).toBeGreaterThanOrEqual(baselineRms! * 0.8);
+    expect(result.rms).toBeLessThanOrEqual(baselineRms! * 1.2);
+    expect(start.startSeed).toBe(123456);
+  }, 30000);
+});
 
 // relative for normal values, absolute near 0 (a flat surface has a Noise floor of exactly 0 on the CPU, f32 noise on the GPU)
 const ZERO_TOLERANCE = 1e-6;
@@ -257,7 +289,7 @@ describe('aligned geometric distance', () => {
     await expect(pass.measure()).rejects.toThrow(/same Layout and sample grid/);
   });
 
-  it('rewards a relocated Star cap without accepting a badly displaced tip', async () => {
+  it('rewards a relocated Star cap and grades a displaced tip by RMS', async () => {
     const task = allTasks().find((t) => t.id === 'star')!;
     const config = gradingConfig(task.grading);
     const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 }, config);
@@ -282,10 +314,12 @@ describe('aligned geometric distance', () => {
       setPoint(badTip, k, [x - 0.3, y, z]);
     }
     pass.setLearner(badTip);
-    expect(grade(await pass.measure(), calibration, config).passed).toBe(false);
+    const tip = await pass.measure();
+    expect(tip.hausdorff).toBeGreaterThan(0.03);
+    expect(grade(tip, calibration, config).passed).toBe(true);
   });
 
-  it('rejects a Boat with a missing cabin', async () => {
+  it('can pass a Boat with a missing cabin when its RMS is small', async () => {
     const task = allTasks().find((t) => t.id === 'boat')!;
     const config = gradingConfig(task.grading);
     const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 }, config);
@@ -297,7 +331,9 @@ describe('aligned geometric distance', () => {
     }
     pass.setTarget(task.target);
     pass.setLearner(learner);
-    expect(grade(await pass.measure(), calibration, config).passed).toBe(false);
+    const result = await pass.measure();
+    expect(result.hausdorff).toBeGreaterThan(0.03);
+    expect(grade(result, calibration, config).passed).toBe(true);
   });
 
   it('rejects a Car with flattened wheels', async () => {
@@ -315,12 +351,11 @@ describe('aligned geometric distance', () => {
   });
 
   it.each(allTasks().filter((task) => task.metric === 'nearest'))(
-    '$id uses the actual grid: start fails, target passes, and the maximum limit stays at 3%',
+    '$id uses the actual grid: start fails and target passes',
     async (task) => {
       const config = gradingConfig(task.grading);
       const level = await measureLevel(device, createTessellatePipeline(device), task.target, task.start, ERROR_RES, 'nearest', true);
       const calibration = calibrate(level.noise, level.start, config);
-      expect(calibration.hausdorffTolerance * config.hausdorffFactor).toBeCloseTo(0.03, 6);
       expect(grade(level.start, calibration, config).passed).toBe(false);
       pass.resolution = ERROR_RES;
       pass.setTarget(task.target);

@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Game } from './game.ts';
 import { allTasks } from './target.ts';
+import { getPoint } from './controlNet.ts';
+import { prepareAttempt } from './attempt.ts';
 import { Tutorial } from './tutorial.ts';
 import type { ProgressStorage } from './progress.ts';
 
@@ -9,7 +11,7 @@ function fixture() {
   root.innerHTML = `
     <section id="titleScreen"><button id="titlePlay"></button><button id="titleTutorial"></button></section>
     <section id="boardScreen"><ol id="boardPath"></ol></section>
-    <section id="orderScreen"><h2 id="orderTitle"></h2><p id="orderText"></p><p id="orderBest"></p>
+    <section id="orderScreen"><h2 id="orderTitle"></h2><p id="orderText"></p><p id="orderBest"></p><p id="orderStatus" hidden></p>
       <button id="orderStart"></button><button id="orderBack"></button></section>
     <section id="resultScreen"></section><button id="toBoard"></button>
     <section id="tutorial" hidden><p id="tutorialProgress"></p><h2 id="tutorialTitle"></h2><p id="tutorialText"></p>
@@ -35,6 +37,82 @@ afterEach(() => {
 });
 
 describe('tutorial and game flow', () => {
+  it('starts fresh three-dimensional Tent variations when re-entered from the Board', async () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    const tasks = allTasks();
+    const starts: typeof tasks = [];
+    let seed = 0;
+    const game = new Game(tasks, {
+      loadTask: (task) => starts.push(task),
+      prepareAttempt: (task) => prepareAttempt(task, ++seed, async () => ({
+        noise: { rms: 0, hausdorff: 0 }, start: { rms: 0.1, hausdorff: 0.1 },
+      })),
+      showBest: () => {}, shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+    }, storage({ 'shape-match/progress/v1': JSON.stringify({ best: { leaf: { stars: 1, match: 50 } } }) }));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      game.showBoard();
+      const tent = root.querySelectorAll<HTMLButtonElement>('#boardPath .space-button')[3];
+      expect(tent.textContent).toBe('4');
+      tent.click();
+      expect(document.getElementById('orderTitle')!.textContent).toBe('Level 4 · Tent');
+      click('orderStart');
+      await vi.waitFor(() => expect(starts).toHaveLength(attempt + 1));
+    }
+    for (let axis = 0; axis < 3; axis++) {
+      const count = starts[0].start.countU * starts[0].start.countV;
+      const difference = Math.max(...Array.from({ length: count }, (_, k) =>
+        Math.abs(getPoint(starts[0].start, k)[axis] - getPoint(starts[1].start, k)[axis])));
+      expect(difference).toBeGreaterThan(0.001);
+    }
+  });
+
+  it('reports start failures, retries, and keeps the same attempt when returning from a Hand-in', async () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    const tasks = allTasks();
+    const shape = tasks.find((task) => task.randomStart)!;
+    const prepare = vi.fn().mockRejectedValueOnce(new Error('No valid start')).mockResolvedValue(shape);
+    const loadTask = vi.fn();
+    const game = new Game(tasks, {
+      loadTask, prepareAttempt: prepare, showBest: () => {},
+      shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+    }, storage());
+    game.play(shape);
+    await vi.waitFor(() => expect(document.getElementById('orderStatus')!.textContent).toContain('No valid start'));
+    expect(loadTask).not.toHaveBeenCalled();
+    expect((document.getElementById('orderStart') as HTMLButtonElement).disabled).toBe(false);
+    click('orderStart');
+    await vi.waitFor(() => expect(loadTask).toHaveBeenCalledTimes(1));
+    game.handIn(shape, { rms: 0.1, hausdorff: 0.2, stars: 0, passed: false, match: 0 });
+    const stay = root.querySelector<HTMLButtonElement>('#resultScreen button')!;
+    stay.click();
+    expect(loadTask).toHaveBeenCalledTimes(1);
+    game.play(shape);
+    await vi.waitFor(() => expect(loadTask).toHaveBeenCalledTimes(2));
+    expect(prepare).toHaveBeenCalledTimes(3);
+    game.showTitle();
+  });
+
+  it('does not open a pending attempt after the learner leaves the Order', async () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    const tasks = allTasks();
+    const shape = tasks.find((task) => task.randomStart)!;
+    let finish!: (task: typeof shape) => void;
+    const loadTask = vi.fn();
+    const game = new Game(tasks, {
+      loadTask, prepareAttempt: () => new Promise((resolve) => { finish = resolve; }), showBest: () => {},
+      shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+    }, storage());
+    game.play(shape);
+    click('orderBack');
+    finish(shape);
+    await Promise.resolve();
+    expect(loadTask).not.toHaveBeenCalled();
+    expect(document.getElementById('boardScreen')!.hidden).toBe(false);
+  });
+
   it('offers the tutorial to existing players, preserves edits on skip, and replays without deleting progress', () => {
     const root = fixture();
     root.dataset.tutorialTest = '';
@@ -45,6 +123,7 @@ describe('tutorial and game flow', () => {
     let loads = 0;
     const game = new Game(allTasks(), {
       loadTask: () => { surface = 0; loads++; },
+      prepareAttempt: async (task) => task,
       showBest: () => {},
       shouldOfferTutorial: () => tutorial.shouldOffer(),
       startTutorial: () => tutorial.start(),
@@ -77,6 +156,7 @@ describe('tutorial and game flow', () => {
     const tasks = allTasks();
     const game = new Game(tasks, {
       loadTask: () => {},
+      prepareAttempt: async (task) => task,
       showBest: () => {},
       shouldOfferTutorial: () => tutorial.shouldOffer(),
       startTutorial: () => tutorial.start(),

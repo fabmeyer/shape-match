@@ -2,8 +2,7 @@
 // pure functions, so they are tested without a GPU; all factors live in one config, tuned after a playtest
 //   Tolerance τ = max(noiseFactor × Noise floor, minTolerance)        (per Level, from its Noise floor)
 //   Stars by RMS:  3★ ≤ τ,  2★ ≤ star2Factor × τ,  1★ ≤ star1Factor × τ
-//   Passed: at least 1★, and the Hausdorff distance under the looser bound hausdorffFactor × τ_H,
-//           so a small wrong spot (a missing crease) can't hide in the average
+//   Passed: at least 1★. The maximum gap remains a diagnostic, not a grading criterion.
 // all distances are divided by the Target's diagonal, like the Shape distance itself
 
 export interface GradingConfig {
@@ -11,7 +10,6 @@ export interface GradingConfig {
   minTolerance: number;   // in units of the diagonal: 0.002 = 0.2 %
   star2Factor: number;
   star1Factor: number;
-  hausdorffFactor: number;
 }
 
 export const DEFAULT_GRADING: GradingConfig = {
@@ -19,7 +17,6 @@ export const DEFAULT_GRADING: GradingConfig = {
   minTolerance: 0.002,
   star2Factor: 3,
   star1Factor: 10,
-  hausdorffFactor: 10,
 };
 
 export type Stars = 0 | 1 | 2 | 3;
@@ -58,8 +55,7 @@ export function calibrate(noise: Distance, start: Distance, config = DEFAULT_GRA
 
 export function grade(d: Distance, c: Calibration, config = DEFAULT_GRADING): Grade {
   const tau = c.tolerance;
-  const byRms: Stars = d.rms <= tau ? 3 : d.rms <= config.star2Factor * tau ? 2 : d.rms <= config.star1Factor * tau ? 1 : 0;
-  const stars: Stars = d.hausdorff <= config.hausdorffFactor * c.hausdorffTolerance ? byRms : 0;
+  const stars: Stars = d.rms <= tau ? 3 : d.rms <= config.star2Factor * tau ? 2 : d.rms <= config.star1Factor * tau ? 1 : 0;
   return { ...d, stars, passed: stars >= 1, match: matchPercent(d.rms, c) };
 }
 

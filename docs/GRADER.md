@@ -2,10 +2,8 @@
 
 This page explains the grader: how the game decides how close your surface is to the Target, and how that becomes Stars. Terms are as in [GLOSSARY.md](../GLOSSARY.md).
 
-**Planned change, not yet implemented:** Stars and Passed will depend on RMS alone; maximum gap
-will remain a developer diagnostic. Best fit, distance methods and calibration are to stay as they
-are. Until that change is implemented, the current maximum-gap rules below still apply. See
-[agreed next steps](PLAN.md#agreed-next-steps).
+Stars and Passed depend on RMS alone; maximum gap remains a developer diagnostic. Localized
+defects can pass if their contribution to RMS is small. See [ADR 0002](adr/0002-shape-distance-point-to-triangle.md).
 
 ## In one paragraph
 
@@ -54,10 +52,9 @@ Both are divided by the diagonal of the Target's bounding box. So 1 % means "1 %
 | ★★★ | RMS ≤ τ |
 | ★★ | RMS ≤ 3 τ = 0.6 % |
 | ★ | RMS ≤ 10 τ = 2 % |
-| Passed, simple Levels | at least ★, and Max ≤ 10 τ = 2 % |
-| Passed, seven complex shapes | at least ★, and Max ≤ 15 τ = 3 % |
+| Passed | at least ★ |
 
-For the default grids, **Tolerance τ** is 0.2 % of the Target's size. The seven complex shapes use this fixed tolerance even when the shifted-grid noise estimate is larger, so the maximum remains 3%. Nearest-point measurements approximate surfaces with triangles and can have sampling error. The Weights Level has stricter Stars (★★ ≤ 1.5 τ, ★ ≤ 3 τ), because there even the start is close to round.
+For the default grids, **Tolerance τ** is 0.2 % of the Target's size. The seven complex shapes use this fixed tolerance even when the shifted-grid noise estimate is larger. Nearest-point measurements approximate surfaces with triangles and can have sampling error. The Weights Level has stricter Stars (★★ ≤ 1.5 τ, ★ ≤ 3 τ), because there even the start is close to round.
 
 The **Match** on the meter shows the same Shape distance as a percentage: 0 % is where you started, 100 % is within τ. In between it uses a log scale, so each Star is a visible step.
 

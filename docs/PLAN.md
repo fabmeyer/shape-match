@@ -5,8 +5,7 @@ Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSA
 ## Agreed next steps
 
 The sections below preserve the original project plan and may not reflect the current implementation.
-The following changes are agreed. The tutorial, Workbench grouping, visualizations and Hints are
-implemented; randomization and grading changes remain planned.
+The following changes are agreed and implemented.
 
 - **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
   rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
@@ -28,17 +27,18 @@ implemented; randomization and grading changes remain planned.
   learner edits, explain that the suggestion is one possible parameter change, and report when no
   useful Hint is available. If the learner has three Stars, say the shape is close enough. Remove the
   cap for future Hand-ins even on previously hinted Levels; do not rewrite stored Best results.
-- **Random starts:** vary the shape-library Levels' existing start transformations within bounds,
+- **Random starts (implemented):** vary the shape-library Levels' starts independently in three dimensions,
+  keeping the starting RMS within 20% of the original start's RMS,
   retaining Layout, weights, seams and intended difficulty. Keep teaching Levels' starts fixed. A new
   attempt from the Order screen gets a fresh start; Reset restores that attempt's start and returning
   from Hand-in keeps the current surface. Reject starts that already pass; if bounded retries fail,
   report the error and allow retry. Record the seed and Level in the debug report and provide a
   developer-only way to reproduce the start. Keep per-Level Best and progression even though Match
   is calibrated against each attempt's start.
-- **Grading:** retain Best fit, the current distance methods and calibration. Remove the maximum-gap
+- **Grading (implemented):** retain Best fit, the current distance methods and calibration. Remove the maximum-gap
   requirement for Stars and Passed: use RMS alone, retaining maximum gap as a developer diagnostic.
-  Small defects may therefore pass if their contribution to RMS is small. This changes the rule in
-  [ADR 0002](adr/0002-shape-distance-point-to-triangle.md), but not the implemented rule yet.
+  Small defects may therefore pass if their contribution to RMS is small. This revises
+  [ADR 0002](adr/0002-shape-distance-point-to-triangle.md).
 - **Deferred:** Azure deployment and testing with real people remain to be decided.
 
 ## 1. Where we stand
@@ -58,7 +58,7 @@ Priorities until 17.12: (1) error pass + evaluation, (2) Levels with the Solved 
 
 - **Shape distance**: from every sample of one surface to the nearest **triangle** of the other, in both directions. Samples are weighted by their area. The result is the RMS, divided by the diagonal of the Target's bounding box. ([ADR 0002](adr/0002-shape-distance-point-to-triangle.md))
 - **Why triangles, not samples**: with point-to-point Chamfer, the same surface sampled twice gives a Noise floor that grows with the sample spacing h. With point-to-triangle it falls to about curvature × h². Area weighting removes the bias where weights or knots bunch samples together.
-- **Solved** additionally needs the largest single distance (Hausdorff) under a looser bound, so a small wrong spot (for example the crease in level 4) can't hide in the average.
+- **Solved** needs at least one Star; the largest single distance (Hausdorff) is a diagnostic only, so a localized defect can pass if its RMS contribution is small.
 - **Tolerance τ, per Level and automatic**: when a Level loads, the GPU measures the Target against itself on a grid shifted by half a cell. That is the Noise floor. Then τ = max(3 × Noise floor, 0.2 % of the diagonal).
 - **Stars**: 3★ ≤ τ, 2★ ≤ 3τ, 1★ ≤ 10τ. The factors live in a config and get tuned after a playtest.
 - **Live grading, then Hand-in**: the Match and the Stars update live while the learner edits, so they see at once whether a move helped. When they are happy, they hand the surface in. The Hand-in runs the Shape match check: the error pass computes the Shape distance of the handed-in surface once more and gives Match, Stars and a verdict, Passed (at least 1★) or Not passed. A passing Hand-in Solves the Level, which unlocks the next one.
@@ -119,7 +119,7 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 
 **The car in detail**: like a car drawn from basic shapes, with a body, a cabin and two round wheels. The outline seen from the side is pushed across the car's width, like the house. The outline is degree 2 with every interior knot twice, so it is 11 pieces with sharp corners between them. A straight piece has its middle control point halfway between its ends. A wheel is two quarter circles below the body whose corner points have weight √2/2. It has 92 control points, down from 116.
 
-**Starting surfaces**: from the Tent on, a shape's start is wrong in more than one direction, harder step by step (see `startChange` in `src/target.ts`): flattened and wider in x (Tent, Star, Ball), also narrower in y (Vase, House, Tree), also leaning backwards (Mushroom). The Cup, Boat and Car instead start undistorted horizontally and half-height. All of these are affine, so the start keeps the Target's Layout and weights (ADR 0001).
+**Starting surfaces**: from the Tent on, the baseline start is wrong in more than one direction, harder step by step (see `startChange` in `src/target.ts`): flattened and wider in x (Tent, Star, Ball), also narrower in y (Vase, House, Tree), also leaning backwards (Mushroom). The Cup, Boat and Car have an undistorted, half-height baseline. Each attempt varies the deformation in three dimensions while keeping its starting RMS within 20% of the baseline. The starts keep the Target's Layout and weights (ADR 0001).
 
 The script checks every Layout (knot count, clamped, degree ≤ 3, weights > 0). For the closed shapes it checks that the seam closes, that the caps of the extrusions close, and that every revolution is round to 1e-5. That last check also tests `nurbs.ts` until the Reference models exist.
 

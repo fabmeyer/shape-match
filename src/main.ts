@@ -11,7 +11,9 @@ import { updateMathPanel } from './mathPanel.ts';
 import { allTasks, cloneNet, sameLayout, shiftedPoints, TARGET_OFFSET, toolsText, type Task } from './target.ts';
 import { SurfaceGpu, type SurfacePipelines } from './surfaceGpu.ts';
 import { createTessellatePipeline } from './surfaceGrid.ts';
-import { Grader, type Measurement } from './grader.ts';
+import { DEFAULT_ALIGN, DEFAULT_METRIC, Grader, METRIC_RES, type Measurement } from './grader.ts';
+import { measureLevel } from './errorPass.ts';
+import { prepareAttempt } from './attempt.ts';
 import type { Metric } from './shapeDistance.ts';
 import type { BestFit } from './alignment.ts';
 import { ALIGN_MS, ease, HOLD_MS, showModels, SLIDE_MS } from './matchShow.ts';
@@ -437,7 +439,7 @@ async function handIn() {
 function showMeasurement({ distance: d, grade, calibration, ms }: Measurement) {
   const percent = (x: number, digits: number) => `${(100 * x).toFixed(digits)} %`;
   const graded = grade && calibration
-    ? `${grade.stars}★, Match ${grade.match.toFixed(1)} %, τ ${percent(calibration.tolerance, 3)}, τ_H ${percent(calibration.hausdorffTolerance, 3)}. `
+    ? `${grade.stars}★, Match ${grade.match.toFixed(1)} %, τ ${percent(calibration.tolerance, 3)}. `
     : 'Calibrating… ';
   distanceInfo.textContent = `${graded}RMS ${percent(d.rms, 3)}, Hausdorff ${percent(d.hausdorff, 2)} of the diagonal `
     + `(${grader.metric === 'paired' ? 'same grid point' : 'nearest point'}${grader.align ? ', lined up' : ''}, error grid ${d.res}, ${ms.toFixed(1)} ms round trip)`;
@@ -643,7 +645,7 @@ async function copyDebugReport() {
   const report = buildReport({
     app: { version: __APP_VERSION__, createdAt: new Date().toISOString(), url: location.href },
     environment: { userAgent: navigator.userAgent, adapter: adapterName, screen: `${innerWidth}x${innerHeight} @${devicePixelRatio}` },
-    task: { id: task.id, title: task.title },
+    task: { id: task.id, title: task.title, startSeed: task.startSeed },
     learner: netToData(net),
     state: {
       mode,
@@ -811,7 +813,12 @@ function loadTask(next: Task) {
   hintIndex = undefined;
   hintText.hidden = true;
   heatScaleKnown = false; // the new Level's scale comes with its calibration
-  debugLog.log('level', { id: task.id, title: task.title });
+  debugLog.log('level', { id: task.id, title: task.title, startSeed: task.startSeed });
+  const seedInput = document.getElementById('startSeed') as HTMLInputElement;
+  seedInput.value = task.startSeed === undefined ? '' : String(task.startSeed);
+  seedInput.disabled = !task.randomStart;
+  (document.getElementById('replaySeed') as HTMLButtonElement).disabled = !task.randomStart;
+  document.getElementById('seedStatus')!.hidden = true;
   taskPanel.setTask(task.title, task.text, toolsText(task.tools));
   dragger.allowMove = task.tools.movePoints;
 
@@ -840,6 +847,12 @@ const tutorial = new Tutorial(storage, () => {
 camera.onRotate = () => tutorial.action('rotate');
 const game = new Game(tasks, {
   loadTask,
+  prepareAttempt: async (next, suppliedSeed) => {
+    const seed = suppliedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0];
+    const metric = next.metric ?? DEFAULT_METRIC;
+    return prepareAttempt(next, seed, (start) =>
+      measureLevel(device, tessellatePipeline, next.target, start, METRIC_RES[metric], metric, DEFAULT_ALIGN));
+  },
   showBest: (best) => taskPanel.setBest(best),
   onWorkbench: endMatchShow,
   shouldOfferTutorial: () => tutorial.shouldOffer(),
@@ -853,7 +866,21 @@ const game = new Game(tasks, {
   },
   dismissTutorial: () => tutorial.dismiss(),
 }, storage);
+document.getElementById('replaySeed')!.addEventListener('click', () => {
+  const value = (document.getElementById('startSeed') as HTMLInputElement).value;
+  const seed = Number(value);
+  const status = document.getElementById('seedStatus')!;
+  if (!value || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+    status.textContent = 'Enter a whole-number seed from 0 to 4294967295.';
+    status.hidden = false;
+    return;
+  }
+  const original = tasks.find((candidate) => candidate.id === task.id);
+  if (!original) throw new Error(`Unknown Level: ${task.id}`);
+  game.play(original, seed);
+});
 if (requested) {
+  if (requested.randomStart) loadTask(task); // keep the canvas initialized while the attempt is prepared
   game.play(requested);
 } else {
   loadTask(task);

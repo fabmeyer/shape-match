@@ -16,6 +16,9 @@ surfaces. **Overlay** places the translucent Target over the editable surface us
 Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**
 button suggests an editable point direction or weight change without reducing Stars.
 **Explore NURBS** contains the parameter, partition and formula views.
+Shape-library Levels start with a reproducibly randomized three-dimensional deformation on each new
+attempt; its starting RMS stays within 20% of the original Level's start. Reset returns to that
+attempt's start. Stars and passing use RMS alone, so small localized defects can pass.
 
 ## Run
 
@@ -35,10 +38,13 @@ to paste into an issue or a chat:
 - the app version (git commit), the browser and the GPU
 - the Level and your surface as exact data (the same form a Target is written in)
 - camera, switches, calibration, last grade and progress
+- the random start seed, if the Level uses one
 - the last 200 events: Level loads, edits, measurements, Hand-ins, screens and every error
 
 Nothing is sent anywhere: the report only leaves the browser when you paste it. Add `?debug` to the
 URL to also see every event in the browser console.
+For a shape-library Level, **Developer → Start seed** and **Start again with seed** reproduce its
+starting surface in the same app version (this starts a new attempt).
 
 ### GPU tests
 
@@ -78,6 +84,7 @@ are imported with `?raw`.
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
 | `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
+| `src/attempt.ts` | Seeded starting surfaces and rejection of starts that already pass |
 | `src/debugLog.ts` | Event log and debug report |
 | `src/shapeChecks.ts` | Checks for the shape library (also run by `npm test`) |
 | `src/pointDrag.ts`, `src/arcball.ts` | Picking and dragging control points, the camera |

@@ -100,6 +100,7 @@
       width: 4.5em; padding: 3px 4px; background: #1e2027; color: inherit;
       border: 1px solid #333844; border-radius: 4px; font: inherit;
     }
+    .row input#startSeed { width: 9em; }
     .row select {
       flex: 1; min-width: 0; padding: 4px 6px; background: #1e2027; color: #e6e8ec;
       border: 1px solid #333844; border-radius: 4px; font: inherit;
@@ -423,6 +424,11 @@
         </p>
         <textarea id="reportText" class="report-text" rows="8" readonly hidden></textarea>
         <p><button id="snapSolution" class="panel-button" title="Set your surface to the Target (can be undone), to try Hand in and the Result screen">Snap to solution</button></p>
+        <label class="row muted">Start seed
+          <input id="startSeed" type="number" min="0" max="4294967295" step="1">
+        </label>
+        <p><button id="replaySeed" class="panel-button" type="button">Start again with seed</button></p>
+        <p id="seedStatus" role="status" hidden></p>
         <label class="row muted" title="How the Shape distance is measured. Nearest point: every sample to the nearest triangle of the other surface (ADR 0002). Same grid point: sample (i, j) against sample (i, j), the teacher's simpler idea. Lined up: your surface is first turned and moved into its best fit, so only the shape counts">
           Grader
           <select id="metric">
@@ -469,6 +475,7 @@
       <h2 id="orderTitle"></h2>
       <p id="orderText"></p>
       <p id="orderBest"></p>
+      <p id="orderStatus" role="status" hidden></p>
       <div class="order-buttons">
         <button id="orderStart" class="party-button green">Start</button>
         <button id="orderBack" class="party-button purple small">Back to the Board</button>

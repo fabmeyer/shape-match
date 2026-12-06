@@ -2,8 +2,7 @@
 
 A learning game in which students reshape a NURBS surface until it matches a target surface, level by level.
 
-Definitions describe the current game. Agreed future changes, including RMS-only grading,
-are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
+Definitions describe the current game. Agreed next steps are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
 
 ## Shapes
 
@@ -50,7 +49,7 @@ The Shape distance between a Target and the same Target sampled on a shifted gri
 _Avoid_: Baseline error, sampling error
 
 **Tolerance**:
-The RMS distance a Level accepts for three Stars, subject to the maximum-gap bound. Written τ. Usually calibrated from the Noise floor with a minimum; the complex shapes use the fixed minimum.
+The RMS distance a Level accepts for three Stars. Written τ. Usually calibrated from the Noise floor with a minimum; the complex shapes use the fixed minimum.
 _Avoid_: Threshold, epsilon
 
 **Hand-in**:
@@ -62,7 +61,7 @@ What a Hand-in runs: the Shape distance of the handed-in surface, computed once 
 _Avoid_: Validation, evaluation
 
 **Passed**:
-The verdict of a Shape match check with at least one Star (and the Hausdorff distance within its bound). The opposite is **Not passed**. A passing Hand-in Solves the Level and routes to the next one after a short countdown.
+The verdict of a Shape match check with at least one Star. The opposite is **Not passed**. A passing Hand-in Solves the Level and routes to the next one after a short countdown.
 _Avoid_: Correct, success
 
 **Solved**:

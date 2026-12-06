@@ -30,6 +30,8 @@ export interface Task {
   tools: Tools;
   grading?: Partial<GradingConfig>; // changes to the grading factors for this Level
   metric?: Metric;      // the default grader for this Level
+  randomStart?: boolean;
+  startSeed?: number;
 }
 
 const ALL_TOOLS: Tools = { movePoints: true, weights: true, knotInsertion: false };
@@ -154,8 +156,7 @@ export function changedStart(net: ControlNet, c: StartChange): ControlNet {
 const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const COMPLEX_SHAPES = new Set(['star', 'house', 'tree', 'cup', 'mushroom', 'boat', 'car']);
-// Keep the maximum gap at 3% even when shifted-grid noise exceeds the fixed 0.2% tolerance.
-const COMPLEX_GRADING = { noiseFactor: 0, hausdorffFactor: 15 };
+const COMPLEX_GRADING = { noiseFactor: 0 };
 const HALF_HEIGHT_START: StartChange = { squash: 0.5, stretchX: 1, stretchY: 1, lean: 0 };
 
 // a shape of the library as a Task; its id stays lower case (URL, saved progress), its title is capitalized
@@ -171,13 +172,15 @@ export function shapeTask(shape: Shape): Task {
     tools: ALL_TOOLS,
     metric: complex ? 'nearest' : undefined,
     grading: complex ? COMPLEX_GRADING : undefined,
+    randomStart: true,
   };
 }
 
 // the Board's order: two Levels that teach one idea each, the library shapes from easy to hard, and
 // superposition last (the hardest)
 export function allTasks(): Task[] {
-  return [level1(), weightsLevel(), ...allShapes().map(shapeTask), superpositionLevel()];
+  return [level1(), weightsLevel(), ...allShapes().map(shapeTask), superpositionLevel()]
+    .map((task, index) => ({ ...task, title: `Level ${index + 1} · ${task.title.split('·').pop()!.trim()}` }));
 }
 
 // copy of the control points, shifted along x

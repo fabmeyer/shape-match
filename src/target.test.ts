@@ -91,7 +91,7 @@ describe('starting surfaces of the library shapes', () => {
   });
 
   describe('grading by shape', () => {
-    it('uses the geometric grader and a 3% maximum gap only for the selected complex shapes', () => {
+    it('uses the geometric grader and fixed tolerance for the selected complex shapes', () => {
       const complex = ['star', 'house', 'tree', 'cup', 'mushroom', 'boat', 'car'];
       const calibration = calibrate({ rms: 0, hausdorff: 0 }, { rms: 0.1, hausdorff: 0.1 });
       for (const task of tasks) {
@@ -99,12 +99,12 @@ describe('starting surfaces of the library shapes', () => {
         if (complex.includes(task.id)) {
           expect(task.metric).toBe('nearest');
           expect(grade({ rms: 0.008, hausdorff: 0.0299 }, calibration, config).passed).toBe(true);
-          expect(grade({ rms: 0.008, hausdorff: 0.0301 }, calibration, config).passed).toBe(false);
+          expect(grade({ rms: 0.008, hausdorff: 0.0301 }, calibration, config).passed).toBe(true);
           expect(grade({ rms: 0.0201, hausdorff: 0.01 }, calibration, config).passed).toBe(false);
         } else {
           expect(task.metric).toBeUndefined();
           if (task.id !== 'weights') expect(task.grading).toBeUndefined();
-          expect(grade({ rms: 0.008, hausdorff: 0.0201 }, calibration, config).passed).toBe(false);
+          expect(grade({ rms: 0.004, hausdorff: 0.0201 }, calibration, config).passed).toBe(true);
         }
       }
     });
@@ -161,6 +161,13 @@ describe('starting surfaces of the library shapes', () => {
 });
 
 describe('titles', () => {
+  it('numbers every Level consistently with its Board position', () => {
+    for (const [index, task] of tasks.entries()) {
+      expect(task.title).toMatch(new RegExp(`^Level ${index + 1} · `));
+    }
+    expect(tasks[3].title).toBe('Level 4 · Tent');
+  });
+
   it('every Level name starts with a capital letter', () => {
     for (const task of tasks) expect(task.title.split('·').pop()!.trim()).toMatch(/^[A-Z]/);
   });

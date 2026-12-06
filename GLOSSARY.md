@@ -29,11 +29,11 @@ A non-negative number measuring the Learner surface's distance from the Target, 
 _Avoid_: Similarity, error, score
 
 **Paired distance**:
-The simpler way to measure the Shape distance, suggested by our teacher. Both surfaces are evaluated on the same 128 × 128 grid of (u, v) values, and point (i, j) of the Learner surface is compared with point (i, j) of the Target; no search for the nearest point. It needs one Layout for both (ADR 0001). A correct shape whose points are spread differently along it (for example the Tent's cap points) can count as off. It has no Noise floor: the Target against itself is exactly 0. See docs/research/shape-distance-parameter-wise.md.
+The simpler way to measure the Shape distance, suggested by our teacher. Both surfaces are evaluated on the same 128 × 128 grid of (u, v) values, and point (i, j) of the Learner surface is compared with point (i, j) of the Target; no search for the nearest point. It needs one Layout for both (ADR 0001). A correct shape whose points are spread differently along it can count as off. It has no Noise floor: the Target against itself is exactly 0. See docs/research/shape-distance-parameter-wise.md.
 _Avoid_: Parameter distance, L2 distance
 
 **Best fit**:
-Before either distance is measured, the Learner surface is turned and moved to minimize the weighted paired-point error, without scaling. This fit has an exact formula (Horn 1987), computed on the GPU; it is not necessarily the optimal fit for nearest-point distance. The Hand-in animation shows it. See docs/research/shape-distance-alignment.md.
+Before measurement, the Learner surface is turned and moved without scaling. A first fit comes from paired grid points using Horn's formula; nearest-triangle grading refines it with eight nearest-point ICP steps. This reduces sensitivity to how points are spread, but does not guarantee a globally optimal fit. The Hand-in animation shows it. See docs/GRADER.md.
 _Avoid_: Registration, superposition, alignment (in the UI)
 
 **Match**:

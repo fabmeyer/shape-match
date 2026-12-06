@@ -105,27 +105,27 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 
 | # | Shape | Construction | Points, degree | What it teaches |
 | --- | --- | --- | --- | --- |
-| 1 | leaf | open patch | 5×6, 3×3 | local support |
-| 2 | tent | extrusion of a triangle | 4×4, 1×1 | degree 1 = straight edges, sharp corners |
+| 1 | leaf | open patch: edge, vein, edge | 3×5, 2×3 | local support |
+| 2 | tent | extrusion of a triangle, open ends | 4×2, 1×1 | degree 1 = straight edges, sharp corners |
 | 3 | star | extrusion of a star polygon | 11×4, 1×1 | many points together |
 | 4 | ball | revolution of a half circle | 9×5, 2×2 | weights: only √2/2 makes it round |
 | 5 | vase | revolution, cubic profile | 9×5, 2×3 | reshape the profile, the circle stays exact |
-| 6 | house | extrusion, degree 2, double knots | 11×4, 2×1 | knot multiplicity = degree gives a corner |
+| 6 | house | extrusion of a pentagon, degree 1 | 6×4, 1×1 | walls and a roof from five corners |
 | 7 | tree | revolution, degree 1 profile | 9×7, 2×1 | sharp tiers on a round body |
 | 8 | cup | revolution, profile turns back | 9×6, 2×2 | wall thickness |
-| 9 | mushroom | revolution | 9×7, 2×2 | an overhang |
+| 9 | mushroom | revolution | 9×6, 2×2 | an overhang |
 | 10 | boat | loft: closed hull with deck and cabin, stem and transom | 11×7, 2×2 | a body closed at both ends, a cabin on the deck |
 | 11 | car (**final challenge**) | extrusion of the side outline: box body, trapezoid cabin, two wheel arcs | 23×4, 2×1 | everything at once: straight panels, double knots for corners, wheels that are only round through weights |
 
 **The car in detail**: like a car drawn from basic shapes, with a body, a cabin and two round wheels. The outline seen from the side is pushed across the car's width, like the house. The outline is degree 2 with every interior knot twice, so it is 11 pieces with sharp corners between them. A straight piece has its middle control point halfway between its ends. A wheel is two quarter circles below the body whose corner points have weight √2/2. It has 92 control points, down from 116.
 
-**Starting surfaces**: from the Tent on, the baseline start is wrong in more than one direction, harder step by step (see `startChange` in `src/target.ts`): flattened and wider in x (Tent, Star, Ball), also narrower in y (Vase, House, Tree), also leaning backwards (Mushroom). The Cup, Boat and Car have an undistorted, half-height baseline. Each attempt varies the deformation in three dimensions while keeping its starting RMS within 20% of the baseline. The starts keep the Target's Layout and weights (ADR 0001).
+**Starting surfaces**: Tent and Star are flattened and stretched; House is also narrower in y. Boat and Car have an undistorted, half-height baseline. Revolutions are flattened and lean backwards while keeping their rings round. Seeded attempts vary the deformation while retaining round rings and keeping starting RMS within 20% of the baseline. Starts keep the Target's Layout and weights (ADR 0001).
 
 The script checks every Layout (knot count, clamped, degree ≤ 3, weights > 0). For the closed shapes it checks that the seam closes, that the caps of the extrusions close, and that every revolution is round to 1e-5. That last check also tests `nurbs.ts` until the Reference models exist.
 
 Not possible as one surface: a house with a separate roof, a tree with a separate trunk, a car with four separate wheels. Those would need several patches, which are out of scope.
 
-**Finding for the evaluation**: on the house, a band of shading runs along the eaves, because the 40×40 grid doesn't put a sample exactly on the double knot. The same problem affects the Shape distance: a crease falls between samples unless the grid includes the knot values. Possible fix: always add the distinct knots to the sample positions.
+**Finding for the evaluation**: creases can fall between samples unless the grid includes the knot values.
 
 
 ## 5. Game

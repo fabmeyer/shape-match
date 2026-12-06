@@ -32,6 +32,7 @@ export interface Task {
   metric?: Metric;      // the default grader for this Level
   randomStart?: boolean;
   startSeed?: number;
+  roundStart?: boolean; // seeded variations preserve the circular rings of a revolution
 }
 
 const ALL_TOOLS: Tools = { movePoints: true, weights: true, knotInsertion: false };
@@ -115,10 +116,13 @@ export function weightsLevel(): Task {
 
 // how a library shape's starting surface differs from its Target: always flattened, and from the Tent on
 // it gets harder step by step, so the learner must fix more than one direction:
-//   difficulty 2-4  (Tent, Star, Ball):          flattened, and stretched wider in x
-//   difficulty 5-8  (Vase, House, Tree):         ... and narrower in y
-//   difficulty 9    (Mushroom):                  ... and leaning backwards (along y, away from the Target)
-//   Cup, Boat and Car start undistorted horizontally and only half as tall
+//   difficulty 2-4  (Tent, Star):                flattened, and stretched wider in x
+//   difficulty 5-8  (House):                     ... and narrower in y
+//   Boat and Car start undistorted horizontally and half as tall
+// a revolution (Ball, Vase, Tree, Cup, Mushroom) is flattened and leans instead, from the Ball on:
+// stretching in x or y would turn every ring into an ellipse of its own size, and the arrows can only move
+// points along one axis, so each point of each ring would need its own exact drag (the Vase had 54).
+// A lean moves every ring as a whole and keeps it round: one rectangle selection and one drag per ring
 // all of these are affine, so the start keeps the Target's Layout and weights (ADR 0001)
 export interface StartChange {
   squash: number;  // z is multiplied by this (z = 0 stays)
@@ -127,7 +131,8 @@ export interface StartChange {
   lean: number;    // y moves by lean · z (z of the Target): the shape tips backwards
 }
 
-export function startChange(difficulty: number): StartChange {
+export function startChange(difficulty: number, revolution = false): StartChange {
+  if (revolution) return { squash: 0.25, stretchX: 1, stretchY: 1, lean: difficulty >= 4 ? 0.35 : 0 };
   return {
     squash: 0.25,
     stretchX: difficulty >= 2 ? 1.3 : 1,
@@ -168,11 +173,12 @@ export function shapeTask(shape: Shape): Task {
     text: `${shape.order}. ${capitalized(shape.concept)}.`,
     target: shape.net,
     start: shape.start ?? changedStart(shape.net,
-      shape.id === 'cup' || shape.id === 'boat' || shape.id === 'car' ? HALF_HEIGHT_START : startChange(shape.difficulty)),
+      shape.id === 'boat' || shape.id === 'car' ? HALF_HEIGHT_START : startChange(shape.difficulty, shape.construction.startsWith('revolution'))),
     tools: ALL_TOOLS,
     metric: complex ? 'nearest' : undefined,
     grading: complex ? COMPLEX_GRADING : undefined,
     randomStart: true,
+    roundStart: shape.construction.startsWith('revolution'),
   };
 }
 

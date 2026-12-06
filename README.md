@@ -72,10 +72,10 @@ are imported with `?raw`.
 | `src/surfaceGrid.ts` | One surface evaluated on the GPU on a grid (`shaders/tessellate.wgsl`) |
 | `src/surfaceGpu.ts` | A drawn surface: render grid, control points, polygon, stems |
 | `src/shapeDistance.ts` | Shape distance on the CPU, the reference (ADR 0002); also the Paired distance, the simpler grader (`pairedDistance`) |
-| `src/errorPass.ts` | Shape distance on the GPU (`shaders/distance.wgsl`, or `shaders/paired.wgsl` for the Paired distance, with `shaders/align.wgsl` for the best fit, then `shaders/reduce.wgsl`); its per-sample distances feed the heatmap (`fs_heat` in `shaders/surface.wgsl`) |
-| `src/alignment.ts` | The paired-point best fit before either distance (Horn 1987, closed form); CPU reference of `shaders/align.wgsl` |
+| `src/errorPass.ts` | Shape distance on the GPU, including ICP refinement for aligned nearest-triangle grading; per-sample distances feed the heatmap |
+| `src/alignment.ts` | The best fit of paired points (Horn 1987, closed form); CPU reference of `shaders/align.wgsl` |
 | `src/matchShow.ts` | The Hand-in animation: both surfaces slide together, the learner turns into its best fit (model matrices in `shaders/surface.wgsl`) |
-| `src/grader.ts` | Live grading and the Shape match check. The default is paired and lined up; complex shapes use lined-up nearest point. Developer → Grader switches it live |
+| `src/grader.ts` | Live grading and the Shape match check. `DEFAULT_METRIC` and `DEFAULT_ALIGN` pick the grader for the whole app: `'nearest'` (point to triangle) or `'paired'` (same grid point), lined up or not (default: nearest point, lined up); Developer → Grader switches it live |
 | `src/grading.ts` | Grading rules: Tolerance, Stars, Passed, Match (pure, one config) |
 | `src/taskPanel.ts` | Task panel: Match meter, live Stars, Hand in button |
 | `src/progress.ts` | Best per Level and unlocking, saved in `localStorage` |

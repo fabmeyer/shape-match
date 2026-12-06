@@ -299,7 +299,7 @@ errorResSelect.addEventListener('change', () => {
   updateOverlayNotice();
 });
 // the grader: switching it also picks its error grid (64 for nearest point, 128 for the same grid point)
-// 'aligned' = the same grid point after the best fit; 'nearest-aligned' uses the same fit for nearest points
+// 'nearest-aligned' refines the best fit using nearest points
 const metricSelect = document.getElementById('metric') as HTMLSelectElement;
 const syncGraderControls = () => {
   metricSelect.value = grader.align ? (grader.metric === 'paired' ? 'aligned' : 'nearest-aligned') : grader.metric;

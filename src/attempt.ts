@@ -45,6 +45,7 @@ export async function prepareAttempt(
   for (let i = 0; i < MAX_ATTEMPTS; i++) {
     const amounts: Axes = [0.85 + 0.3 * random(), 0.85 + 0.3 * random(), 0.85 + 0.3 * random()];
     const scales: Axes = [0.9 + 0.2 * random(), 0.9 + 0.2 * random(), 0.9 + 0.2 * random()];
+    if (task.roundStart) scales[1] = scales[0];
     const start = randomStart(task, amounts, scales);
     const measured = await measure(start);
     validMeasurement(measured);

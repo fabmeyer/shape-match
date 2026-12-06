@@ -9,8 +9,8 @@ import { ERROR_RES, PAIRED_RES, type Metric } from './shapeDistance.ts';
 import { debugLog } from './debugLog.ts';
 import { calibrate, grade, gradingConfig, starMarks, type Calibration, type Grade, type GradingConfig } from './grading.ts';
 
-// the default grader; complex Levels opt into nearest-point distance. The Developer section can switch live.
-export const DEFAULT_METRIC: Metric = 'paired';
+// The default uses nearest-triangle distance after an ICP-refined best fit.
+export const DEFAULT_METRIC: Metric = 'nearest';
 export const DEFAULT_ALIGN = true;
 
 // the error grid each grader starts on: point to triangle is brute force (64), paired is cheap (128)

@@ -20,6 +20,7 @@
     #toolbar > * { pointer-events: auto; } /* the empty part of the toolbar does not block the 3D view */
     .group {
       display: flex; padding: 3px; gap: 3px;
+      flex-wrap: wrap; max-width: 100%; box-sizing: border-box;
       background: #1e2027; border: 1px solid #333844; border-radius: 8px;
     }
     #toolbar button {
@@ -65,6 +66,18 @@
     .switch input:checked + .track { background: #4a7bd0; }
     .switch input:checked + .track::after { transform: translateX(13px); }
     .switch input:focus-visible + .track { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+    .toolbar-menu { position: relative; }
+    .toolbar-menu > summary {
+      padding: 6px 12px; border-radius: 5px; cursor: pointer; list-style: none;
+    }
+    .toolbar-menu > summary::-webkit-details-marker { display: none; }
+    .toolbar-menu > summary:hover, .toolbar-menu[open] > summary { background: #2a2e38; }
+    .toolbar-options {
+      position: absolute; top: 100%; left: 0; z-index: 4; min-width: 180px;
+      padding: 8px; background: #1e2027; border: 1px solid #333844; border-radius: 8px;
+      box-shadow: 0 6px 16px #0008;
+    }
+    .toolbar-options .switch { padding: 6px; }
 
     #side {
       width: 330px; flex: none; box-sizing: border-box; padding: 4px 16px 16px;
@@ -147,6 +160,7 @@
     #side details.section[open] > summary::before { transform: rotate(45deg); }  /* points down when open */
     #side details.section > summary:hover { color: #e6e8ec; }
     #side details.section:not([open]) > summary { margin-bottom: 0; }
+    #side details.section section:last-child { border-bottom: 0; padding-bottom: 0; }
     #mathValues .value { display: inline-block; margin: 0 10px 2px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
     #mathValues table { border-collapse: collapse; margin: 6px 0; font-variant-numeric: tabular-nums; }
     #mathValues th { padding: 3px 6px; font-weight: 400; color: #9aa0aa; font-size: 12px; text-align: right; }
@@ -215,6 +229,9 @@
         <span class="track"></span>
         Heatmap
       </label>
+      <details class="toolbar-menu">
+        <summary>Display options</summary>
+        <div class="toolbar-options">
       <label class="switch" title="Dashed lines between neighbouring control points">
         <input id="togglePolygon" type="checkbox" role="switch" checked>
         <span class="track"></span>
@@ -235,6 +252,13 @@
         <span class="track"></span>
         Surface point
       </label>
+      <label class="switch" title="Show the triangles used to draw both surfaces">
+        <input id="toggleTessellation" type="checkbox" role="switch">
+        <span class="track"></span>
+        Tessellation
+      </label>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -243,6 +267,7 @@
       <h2 id="taskTitle">Task</h2>
       <p id="taskText"></p>
       <p id="taskTools" class="muted task-tools"></p>
+      <p id="tutorialNotice" role="status" hidden></p>
       <div class="match">
         <div class="match-label"><span>Match</span><span id="matchValue">…</span></div>
         <div class="meter" role="presentation">
@@ -268,6 +293,9 @@
       </label>
     </section>
 
+    <section>
+      <details id="learningTools" class="section">
+      <summary>Explore NURBS</summary>
     <section>
       <details id="paramPanel" class="section" open>
       <summary>Parameter space</summary>
@@ -363,6 +391,8 @@
       <div id="mathValues"></div>
       </details>
     </section>
+      </details>
+    </section>
     <section>
       <details id="devPanel" class="section">
         <summary>Developer</summary>
@@ -399,6 +429,7 @@
     <h1 class="party-title">Shape<br>Match!</h1>
     <p class="party-sub">Customers order objects. You bend the surface until it matches.</p>
     <button id="titlePlay" class="party-button yellow big">Play</button>
+    <button id="titleTutorial" class="party-button purple small">Replay tutorial</button>
   </section>
 
   <section id="boardScreen" class="screen" hidden>
@@ -421,6 +452,25 @@
   </section>
 
   <section id="resultScreen" class="screen result-screen" hidden aria-live="polite"></section>
+
+  <section id="tutorial" class="tutorial" aria-labelledby="tutorialTitle" aria-live="polite" hidden>
+    <p id="tutorialProgress" class="tutorial-progress"></p>
+    <h2 id="tutorialTitle"></h2>
+    <p id="tutorialText"></p>
+    <div id="tutorialWeight" hidden>
+      <svg viewBox="0 0 200 130" role="img" aria-label="A curve pulled toward a control point as its weight increases">
+        <path d="M20 110 L100 20 L180 110" fill="none" stroke="#9aa0aa" stroke-dasharray="4 4"/>
+        <path id="tutorialCurve" fill="none" stroke="#8ab4f8" stroke-width="4"/>
+        <circle cx="20" cy="110" r="4" fill="#fff"/><circle cx="100" cy="20" r="5" fill="#f2a62e"/><circle cx="180" cy="110" r="4" fill="#fff"/>
+      </svg>
+      <button id="tutorialWeightButton" class="panel-button" type="button">Increase weight</button>
+    </div>
+    <div class="tutorial-buttons">
+      <button id="tutorialBack" class="panel-button" type="button">Back</button>
+      <button id="tutorialNext" class="panel-button" type="button">Next</button>
+      <button id="tutorialSkip" class="panel-button" type="button">Skip tutorial</button>
+    </div>
+  </section>
 
   <script type="module" src="./src/main.ts"></script>
 </body>

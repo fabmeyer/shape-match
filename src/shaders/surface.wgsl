@@ -29,14 +29,25 @@ fn toCamera(p : vec3f) -> vec3f {
   return normalize(camera.eye.xyz - p);
 }
 
-@vertex
-fn vs_main(@location(0) position : vec4f, @location(1) normal : vec4f) -> VertexOut {
+fn surfaceVertex(position : vec4f, normal : vec4f) -> VertexOut {
   var out : VertexOut;
   let world = (surface.model * vec4f(position.xyz, 1.0)).xyz;
   out.position = camera.viewProjection * vec4f(world, 1.0);
   out.world = world;
   out.normal = (surface.model * vec4f(normal.xyz, 0.0)).xyz;
   out.uv = vec2f(position.w, normal.w);
+  return out;
+}
+
+@vertex
+fn vs_main(@location(0) position : vec4f, @location(1) normal : vec4f) -> VertexOut {
+  return surfaceVertex(position, normal);
+}
+
+@vertex
+fn vs_wire(@location(0) position : vec4f, @location(1) normal : vec4f) -> VertexOut {
+  var out = surfaceVertex(position, normal);
+  out.position.z = max(0.0, out.position.z - 0.00001 * out.position.w);
   return out;
 }
 
@@ -61,6 +72,11 @@ fn lit(in : VertexOut, base : vec3f) -> vec4f {
 @fragment
 fn fs_main(in : VertexOut) -> @location(0) vec4f {
   return lit(in, surface.color.rgb);
+}
+
+@fragment
+fn fs_wire() -> @location(0) vec4f {
+  return vec4f(0.06, 0.08, 0.12, 0.28);
 }
 
 // the Target lying over the Learner surface during the Hand-in animation: see-through, so both show

@@ -197,3 +197,19 @@
   .result-star { width: 64px; height: 64px; }
   .result-star:nth-child(2) { width: 76px; height: 76px; }
 }
+
+.tutorial {
+  position: fixed; z-index: 10; bottom: 18px; left: 18px;
+  width: min(340px, max(180px, calc(100vw - 366px))); max-height: 55vh; overflow-y: auto;
+  box-sizing: border-box; padding: 16px; border: 1px solid #6c93dc; border-radius: 12px;
+  color: #e6e8ec; background: #1e2027f2; box-shadow: 0 8px 24px #0008;
+}
+.tutorial h2 { margin: 4px 0 8px; font-size: 18px; }
+.tutorial p { margin: 6px 0; line-height: 1.4; }
+.tutorial-progress { color: #9aa0aa; font-size: 12px; }
+.tutorial svg { display: block; width: min(200px, 100%); height: auto; margin: 4px auto; }
+.tutorial-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tutorial button:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 700px) {
+  .tutorial { max-height: 40vh; }
+}

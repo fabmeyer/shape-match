@@ -17,6 +17,7 @@ import type { BestFit } from './alignment.ts';
 import { ALIGN_MS, ease, HOLD_MS, showModels, SLIDE_MS } from './matchShow.ts';
 import { TaskPanel } from './taskPanel.ts';
 import { Game } from './game.ts';
+import { Tutorial } from './tutorial.ts';
 import { browserStorage, loadProgress } from './progress.ts';
 import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
@@ -89,14 +90,15 @@ const tessellatePipeline = createTessellatePipeline(device);
 const surfaceModule = device.createShaderModule({ label: 'surface', code: surfaceCode });
 // two pipelines from the same shader: the plain surface, and the Learner surface with the heatmap
 // plus a see-through one for the Target lying over the Learner surface in the Hand-in animation
-function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost'): GPURenderPipeline {
+function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost' | 'fs_wire'): GPURenderPipeline {
   const ghost = fragment === 'fs_ghost';
+  const wire = fragment === 'fs_wire';
   return device.createRenderPipeline({
-    label: { fs_main: 'surface', fs_heat: 'surface with heatmap', fs_ghost: 'see-through surface' }[fragment],
+    label: { fs_main: 'surface', fs_heat: 'surface with heatmap', fs_ghost: 'see-through surface', fs_wire: 'tessellation edges' }[fragment],
     layout: 'auto',
     vertex: {
       module: surfaceModule,
-      entryPoint: 'vs_main',
+      entryPoint: wire ? 'vs_wire' : 'vs_main',
       buffers: [
         { arrayStride: 16, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }, // positions (and u)
         { arrayStride: 16, attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x4' }] }, // normals (and v)
@@ -105,17 +107,18 @@ function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost'): GPUR
     fragment: {
       module: surfaceModule,
       entryPoint: fragment,
-      targets: [ghost
+      targets: [ghost || wire
         ? { format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }
         : { format }],
     },
-    primitive: { topology: 'triangle-list', cullMode: 'none' },
-    depthStencil: { format: 'depth24plus', depthWriteEnabled: !ghost, depthCompare: 'less' },
+    primitive: { topology: wire ? 'line-list' : 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: !ghost && !wire, depthCompare: wire ? 'less-equal' : 'less' },
   });
 }
 const surfacePipeline = surfacePipelineWith('fs_main');
 const surfaceHeatPipeline = surfacePipelineWith('fs_heat');
 const surfaceGhostPipeline = surfacePipelineWith('fs_ghost');
+const surfaceWirePipeline = surfacePipelineWith('fs_wire');
 
 const pointsModule = device.createShaderModule({ label: 'points', code: pointsCode });
 const pointsPipeline = device.createRenderPipeline({
@@ -180,6 +183,7 @@ const pipelines: SurfacePipelines = {
   surface: surfacePipeline,
   surfaceHeat: surfaceHeatPipeline,
   surfaceGhost: surfaceGhostPipeline,
+  surfaceWire: surfaceWirePipeline,
   points: pointsPipeline,
   polygon: polygonPipeline,
   stems: stemsPipeline,
@@ -384,6 +388,7 @@ async function handIn() {
     await wait(motion && distance.fit ? ALIGN_MS : 0);
     setMatchStatus(`Match ${grade.match.toFixed(1)} %`);
     await wait(motion ? HOLD_MS : 0);
+    tutorial.action('hand-in');
     game.handIn(task, grade);
   } catch (e) {
     endMatchShow();
@@ -435,6 +440,7 @@ let showMath = false;  // formula section expanded
 let showSolution = false; // control points of the target
 let showWalkers = false;  // row curves, walkers and iso-curve at the current (u, v)
 let showMarker = true;    // the pink dot S(u, v) on the surface
+let showTessellation = false;
 
 const undoSteps = new History();
 
@@ -447,9 +453,12 @@ const mathPanel = document.getElementById('mathPanel') as HTMLDetailsElement;
 const mathValues = document.getElementById('mathValues') as HTMLElement;
 
 const dragger = new PointDragger(canvas, camera, net, {
-  onSelect: selectionChanged,
+  onSelect: () => {
+    selectionChanged();
+    if (dragger.selected.size > 0) tutorial.action('select');
+  },
   onBeginEdit: () => beginEdit('drag', { points: [...dragger.selected] }),
-  onEdit: pointsChanged,
+  onEdit: () => { pointsChanged(); tutorial.action('move'); },
 });
 const paramView = new ParamSpaceView(document.getElementById('uvCanvas') as HTMLCanvasElement, net, updateMath);
 
@@ -568,7 +577,7 @@ async function copyDebugReport() {
     state: {
       mode,
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
-      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap },
+      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showTessellation },
       grader: grader.metric,
       lineUp: grader.align,
       errorGrid: grader.resolution,
@@ -725,6 +734,7 @@ function setLearner(next: ControlNet) {
 
 function loadTask(next: Task) {
   task = next;
+  camera.reset(startDistance());
   lastMeasurement = undefined;
   heatScaleKnown = false; // the new Level's scale comes with its calibration
   debugLog.log('level', { id: task.id, title: task.title });
@@ -742,7 +752,29 @@ function loadTask(next: Task) {
 
 // the game screens in front of the Workbench: Title, Board, Order, Result (game.ts)
 // the GPU needs a Task from the first frame on, also behind the Title
-const game = new Game(tasks, { loadTask, showBest: (best) => taskPanel.setBest(best), onWorkbench: endMatchShow }, browserStorage());
+const storage = browserStorage();
+const tutorial = new Tutorial(storage, () => {
+  const notice = document.getElementById('tutorialNotice')!;
+  notice.textContent = 'Tutorial progress could not be saved in this browser.';
+  notice.hidden = false;
+  debugLog.log('error', { in: 'tutorial', message: 'Tutorial progress storage is unavailable' });
+});
+camera.onRotate = () => tutorial.action('rotate');
+const game = new Game(tasks, {
+  loadTask,
+  showBest: (best) => taskPanel.setBest(best),
+  onWorkbench: endMatchShow,
+  shouldOfferTutorial: () => tutorial.shouldOffer(),
+  startTutorial: () => {
+    if (!showPoints) {
+      pointsSwitch.checked = true;
+      pointsSwitch.dispatchEvent(new Event('change'));
+    }
+    setMode('rotate');
+    tutorial.start();
+  },
+  dismissTutorial: () => tutorial.dismiss(),
+}, storage);
 if (requested) {
   game.play(requested);
 } else {
@@ -822,6 +854,13 @@ walkersSwitch.addEventListener('change', () => {
   showWalkers = walkersSwitch.checked;
   updateMath();
 });
+const tessellationSwitch = document.getElementById('toggleTessellation') as HTMLInputElement;
+tessellationSwitch.checked = false;
+tessellationSwitch.addEventListener('change', () => { showTessellation = tessellationSwitch.checked; });
+document.getElementById('learningTools')!.addEventListener('toggle', () => {
+  paramView.draw();
+  updateMath();
+});
 // the two side panel sections can be collapsed; while a section is collapsed,
 // its work (drawing, numbers, marker and active highlight) is skipped
 paramPanel.addEventListener('toggle', () => {
@@ -896,6 +935,10 @@ function frame() {
 
   learnerGpu.drawSurface(pass, currentHeatGroup());
   targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
+  if (showTessellation) {
+    learnerGpu.drawTessellation(pass);
+    targetGpu.drawTessellation(pass);
+  }
 
   if (helpers && showWalkers) {
     pass.setPipeline(curvesBehindPipeline);

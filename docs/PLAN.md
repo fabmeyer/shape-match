@@ -5,19 +5,20 @@ Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSA
 ## Agreed next steps
 
 The sections below preserve the original project plan and may not reflect the current implementation.
-The following changes are agreed, but are not yet implemented. Prioritize the tutorial and Workbench
-clarity, then visualization and Hints, then randomization and grading changes.
+The following changes are agreed. The tutorial, Workbench grouping and tessellation view are
+implemented; overlay, preview, Hints, randomization and grading changes remain planned. Prioritize
+the remaining visualization and Hints before randomization and grading changes.
 
-- **Tutorial:** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
+- **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
   rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
   influence, weights, knots and degree in plain language. Illustrate weight changes separately without
   changing the learner's Level 1 surface. Advance on learner actions, allow Back and Skip, preserve
   edits when skipped, and remember completion or skipping locally. Offer it to existing players too,
   without deleting progress.
-- **Workbench:** keep the Task, Match, Hand in, editing and view controls prominent; group advanced
+- **Workbench (implemented):** keep the Task, Match, Hand in, editing and view controls prominent; group advanced
   math and Developer tools in collapsible sections. Keep the selected point's weight visible and
   editable where the Level permits it. Target desktop Chrome and Edge with WebGPU and mouse input.
-- **Visualizations:** independently toggle the actual rendered triangle wireframe, a Best-fit overlay,
+- **Visualizations:** independently toggle the actual rendered triangle wireframe (implemented), a Best-fit overlay,
   and a corner Target preview synchronized with the main camera's rotation. In the overlay, the Target
   is translucent and its control net is hidden; editing remains usable and disabling the overlay
   restores the side-by-side view without changing control points. Show tessellation on both visible

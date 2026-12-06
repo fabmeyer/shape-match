@@ -37,6 +37,7 @@ export class ArcballCamera {
   view: ViewName = 'perspective';
   flipped = false; // a straight-on view seen from the opposite side (Bottom, Back, Other side)
   onViewChange: (view: ViewName) => void = () => {}; // e.g. rotating leaves a straight-on view
+  onRotate: () => void = () => {};
 
   private dragging = false;
   private last: Vec3 = vec3.create();
@@ -71,7 +72,7 @@ export class ArcballCamera {
         this.onViewChange(this.view);
       }
       const next = this.toBall(canvas, e);
-      this.rotate(this.last, next);
+      if (this.rotate(this.last, next)) this.onRotate();
       this.last = next;
     });
     const stop = () => { this.dragging = false; };
@@ -93,12 +94,13 @@ export class ArcballCamera {
     return vec3.normalize(vec3.fromValues(x, y, z));
   }
 
-  private rotate(a: Vec3, b: Vec3) {
+  private rotate(a: Vec3, b: Vec3): boolean {
     const axis = vec3.cross(a, b);
-    if (vec3.length(axis) < 1e-6) return;
+    if (vec3.length(axis) < 1e-6) return false;
     const angle = Math.acos(Math.min(1, Math.max(-1, vec3.dot(a, b))));
     const delta = quat.fromAxisAngle(vec3.normalize(axis), -angle);
     this.orientation = quat.normalize(quat.multiply(this.orientation, delta));
+    return true;
   }
 
   // moves the view by a mouse movement in CSS pixels: the surfaces follow the mouse

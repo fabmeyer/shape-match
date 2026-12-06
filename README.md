@@ -7,7 +7,12 @@ The learner reshapes a NURBS surface (blue) until it matches a Target (orange). 
 evaluates the surfaces on the GPU, and the Shape distance between them is measured on the GPU
 too. The plan is in [docs/PLAN.md](docs/PLAN.md), the terms in [GLOSSARY.md](GLOSSARY.md),
 the decisions in [docs/adr](docs/adr/). The game starts at the Title and the Board; for
-development, `?task=house` opens a Level directly on the Workbench, past the locks.
+development, `?task=house` opens a Level directly on the Workbench, past the locks and tutorial.
+
+On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
+edits or replayed from the Title screen; completion or skipping is remembered in the browser.
+On the Workbench, **Display options → Tessellation** shows the triangles used to draw both
+surfaces. **Explore NURBS** contains the parameter, partition and formula views.
 
 ## Run
 
@@ -35,8 +40,8 @@ URL to also see every event in the browser console.
 ### GPU tests
 
 `npm run test:gpu` runs every `*.gpu.test.ts` in headless Chromium through Playwright
-(vitest browser mode), with `--enable-unsafe-webgpu`. Each test runs a GPU pass, reads the
-result back and compares it with the CPU reference at a fixed f32 tolerance. It needs:
+(vitest browser mode), with `--enable-unsafe-webgpu`. GPU pass tests read results back and compare
+them with the CPU reference at a fixed f32 tolerance; browser interaction tests also run here. It needs:
 
 - the Playwright browser, once: `npx playwright install chromium`
 - a machine with a GPU that Chromium can use headless (macOS with Metal works). If the
@@ -66,6 +71,8 @@ are imported with `?raw`.
 | `src/taskPanel.ts` | Task panel: Match meter, live Stars, Hand in button |
 | `src/progress.ts` | Best per Level, unlocking, Hint cap, saved in `localStorage` |
 | `src/game.ts`, `src/resultScreen.ts`, `src/game.css` | Game screens: Title, Board, Order, Result after a Hand-in |
+| `src/tutorial.ts` | Guided Level 1, tutorial state and the separate weight illustration |
+| `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
 | `src/debugLog.ts` | Event log and debug report |
 | `src/shapeChecks.ts` | Checks for the shape library (also run by `npm test`) |
 | `src/pointDrag.ts`, `src/arcball.ts` | Picking and dragging control points, the camera |

@@ -5,6 +5,7 @@
 import type { ControlNet } from './controlNet.ts';
 import { BufferSet } from './gpuBuffer.ts';
 import { SurfaceGrid } from './surfaceGrid.ts';
+import { gridMesh } from './gridMesh.ts';
 
 // samples per direction before the knots are added (samples.ts)
 export const RENDER_RES = 128;
@@ -15,6 +16,7 @@ export interface SurfacePipelines {
   surface: GPURenderPipeline;
   surfaceHeat: GPURenderPipeline; // the same surface with the heatmap (fs_heat in surface.wgsl)
   surfaceGhost: GPURenderPipeline; // see-through (fs_ghost), for the Target over the Learner surface
+  surfaceWire: GPURenderPipeline;
   points: GPURenderPipeline;
   polygon: GPURenderPipeline;
   stems: GPURenderPipeline;
@@ -30,10 +32,13 @@ export class SurfaceGpu {
   private flags: GPUBuffer; // one u32 per control point for points.wgsl
   private indices: GPUBuffer;
   private indexCount: number;
+  private edges: GPUBuffer;
+  private edgeCount: number;
   private segmentCount: number;
   private surfaceGroup: GPUBindGroup;
   private surfaceHeatGroup: GPUBindGroup; // 'auto' layouts belong to one pipeline: its own group 0
   private surfaceGhostGroup: GPUBindGroup;
+  private surfaceWireGroup: GPUBindGroup;
   private pointsGroup: GPUBindGroup;
   private polygonGroup: GPUBindGroup;
   private stemsGroup: GPUBindGroup;
@@ -50,18 +55,11 @@ export class SurfaceGpu {
 
     // two triangles per grid cell; the patch is open, so no wrap-around like the torus knot
     const { resU, resV } = this.grid;
-    const indices = new Uint32Array((resU - 1) * (resV - 1) * 6);
-    for (let j = 0, k = 0; j < resV - 1; j++) {
-      for (let i = 0; i < resU - 1; i++, k += 6) {
-        const a = j * resU + i; // (i, j)
-        const b = a + 1;        // (i + 1, j)
-        const c = a + resU;     // (i, j + 1)
-        const d = c + 1;        // (i + 1, j + 1)
-        indices.set([a, b, d, a, d, c], k);
-      }
-    }
-    this.indexCount = indices.length;
-    this.indices = this.buffers.create('surface indices', GPUBufferUsage.INDEX, indices);
+    const mesh = gridMesh(resU, resV);
+    this.indexCount = mesh.triangles.length;
+    this.indices = this.buffers.create('surface indices', GPUBufferUsage.INDEX, mesh.triangles);
+    this.edgeCount = mesh.edges.length;
+    this.edges = this.buffers.create('surface edges', GPUBufferUsage.INDEX, mesh.edges);
 
     // control polygon: one line between every two neighbouring control points (in u and in v)
     const segments: number[] = [];
@@ -83,9 +81,19 @@ export class SurfaceGpu {
     this.surfaceGroup = group(pipelines.surface, [camera, color]);
     this.surfaceHeatGroup = group(pipelines.surfaceHeat, [camera, color]);
     this.surfaceGhostGroup = group(pipelines.surfaceGhost, [camera, color]);
+    this.surfaceWireGroup = group(pipelines.surfaceWire, [camera, color]);
     this.pointsGroup = group(pipelines.points, [camera, controlPoints, this.flags]);
     this.polygonGroup = group(pipelines.polygon, [camera, controlPoints, segmentBuffer]);
     this.stemsGroup = group(pipelines.stems, [camera, controlPoints]);
+  }
+
+  drawTessellation(pass: GPURenderPassEncoder): void {
+    pass.setPipeline(this.pipelines.surfaceWire);
+    pass.setBindGroup(0, this.surfaceWireGroup);
+    pass.setVertexBuffer(0, this.grid.positions);
+    pass.setVertexBuffer(1, this.grid.normals);
+    pass.setIndexBuffer(this.edges, 'uint32');
+    pass.drawIndexed(this.edgeCount);
   }
 
   get dirty(): boolean {

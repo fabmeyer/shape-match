@@ -5,4 +5,4 @@ The first version required every Target to use the learner's 6 × 6 bicubic net 
 ## Consequences
 
 - The GPU buffers for parameters and knots are created per Level, not once at start-up.
-- Inside a Level the learner's Layout can still change (knot insertion in level 4). The Parameter comparison is turned off as soon as it differs from the Target's Layout.
+- Inside a Level the learner's Layout can still change (knot insertion on the shape-library Levels). The Parameter comparison is turned off as soon as it differs from the Target's Layout.

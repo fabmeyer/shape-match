@@ -6,7 +6,7 @@
 // the GPU does the same steps in the same order, so both give the same numbers up to f32 rounding
 import type { ControlNet } from './controlNet.ts';
 import { evaluate } from './nurbs.ts';
-import { samplePositions } from './samples.ts';
+import { mergedPositions, samplePositions } from './samples.ts';
 import { applyFit, bestFit, NO_FIT, type BestFit } from './alignment.ts';
 import { sameLayout } from './target.ts';
 
@@ -55,9 +55,14 @@ export interface DistanceOptions {
 
 // the surface on the error grid, with the area every sample stands for:
 // every grid cell (two triangles) gives a quarter of its area to each of its four corners
-export function sampleSurface(net: ControlNet, res = ERROR_RES, shift = 0): SampledSurface {
-  const us = samplePositions(net.knotsU, net.p, res, shift);
-  const vs = samplePositions(net.knotsV, net.q, res, shift);
+// alsoAt: another surface whose sample positions are added (both grids after knot insertion, as on the GPU)
+export function sampleSurface(net: ControlNet, res = ERROR_RES, shift = 0, alsoAt?: ControlNet): SampledSurface {
+  let us = samplePositions(net.knotsU, net.p, res, shift);
+  let vs = samplePositions(net.knotsV, net.q, res, shift);
+  if (alsoAt) {
+    us = mergedPositions(us, samplePositions(alsoAt.knotsU, alsoAt.p, res, shift));
+    vs = mergedPositions(vs, samplePositions(alsoAt.knotsV, alsoAt.q, res, shift));
+  }
   const resU = us.length;
   const resV = vs.length;
   const points = new Float64Array(resU * resV * 3);
@@ -266,13 +271,15 @@ export function combine(a: DistanceSums, b: DistanceSums, diagonal: number): { r
 //      on the Target, and the best fit of these pairs is the next one. The pairs of step 1 depend on how the
 //      control points are spread along the surface (a hidden cap point, a ring slid along the profile);
 //      refinement reduces sensitivity to how control points are spread along the surface
-// The initial fit needs the same Layout and sample grid.
+// The initial fit needs the same sample grid: different knots are sampled at the knots of both.
 export function shapeDistance(target: ControlNet, learner: ControlNet, options: DistanceOptions = {}): ShapeDistance & { fit: BestFit } {
   const { res = ERROR_RES, mode = 'triangle', learnerShift = 0, align = false } = options;
-  const t = sampleSurface(target, res);
-  const l = sampleSurface(learner, res, learnerShift);
+  // different knots (knot insertion): both grids also get the other's sample positions, so they keep the same (u, v)
+  const differ = !sameLayout(target, learner);
+  const t = sampleSurface(target, res, 0, differ ? learner : undefined);
+  const l = sampleSurface(learner, res, learnerShift, differ ? target : undefined);
   let fit = NO_FIT;
-  if (align && (learnerShift !== 0 || !sameLayout(target, learner) || l.resU !== t.resU || l.resV !== t.resV)) {
+  if (align && (learnerShift !== 0 || l.resU !== t.resU || l.resV !== t.resV)) {
     throw new Error('Aligned nearest distance needs the same Layout and sample grid for both surfaces');
   }
   if (align) {
@@ -289,7 +296,7 @@ export function shapeDistance(target: ControlNet, learner: ControlNet, options: 
     }
     moveBy(fit);
   }
-  const diagonal = boundingDiagonal(t);
+  const diagonal = boundingDiagonal(differ ? sampleSurface(target, res) : t); // always the Target's own grid
   const learnerDistances = oneSidedDistances(l, t, mode);
   const targetDistances = oneSidedDistances(t, l, mode);
   const { rms, hausdorff } = combine(sums(learnerDistances, l.weights), sums(targetDistances, t.weights), diagonal);
@@ -314,11 +321,12 @@ export const PAIRED_RES = 128; // the teacher's grid: cheap enough for 128 x 128
 // align: turn and move the Learner surface onto the Target first (the best fit, alignment.ts), so only
 // the shape counts, not where it stands or how it is turned
 export function pairedDistance(target: ControlNet, learner: ControlNet, res = PAIRED_RES, align = false): ShapeDistance & { fit: BestFit } {
-  const t = sampleSurface(target, res);
-  const l = sampleSurface(learner, res);
+  const differ = !sameLayout(target, learner); // knot insertion: both sampled at the knots of both
+  const t = sampleSurface(target, res, 0, differ ? learner : undefined);
+  const l = sampleSurface(learner, res, 0, differ ? target : undefined);
   if (t.resU !== l.resU || t.resV !== l.resV) throw new Error('The Paired distance needs the same Layout for both surfaces');
   const fit = align ? bestFit(l.points, t.points, t.weights) : NO_FIT;
-  const diagonal = boundingDiagonal(t);
+  const diagonal = boundingDiagonal(differ ? sampleSurface(target, res) : t);
   const d = new Float64Array(t.resU * t.resV);
   for (let s = 0; s < d.length; s++) {
     const k = s * 3;

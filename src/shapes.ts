@@ -217,6 +217,8 @@ function boat(): ControlNet {
 //   a straight piece: its middle control point halfway between its ends
 //   a wheel: two quarter circles under the body, their corner points with weight √2/2 -> exactly round
 // the nose is at -y, the tail at +y. 11 pieces, 23 x 4 = 92 control points
+// wheelDepth 0 is the starting surface: the same Layout with flat wheels (on the sill line) and weight 1,
+// so the learner pulls down the wheel sections and finds the √2/2 weights
 export const CAR_WHEELS = { radius: 0.28, axle: 0.28, centres: [-0.7, 0.7] }; // the axle height = the sill
 
 interface SidePoint { y: number; z: number; w: number }
@@ -233,7 +235,7 @@ function extrudeSide(outline: SidePoint[], knotsU: number[], width: number): Con
   return makeNet([row(-h, true), row(-h, false), row(h, false), row(h, true)], 2, 1, knotsU, [0, 0, 1 / 3, 2 / 3, 1, 1]);
 }
 
-function car(): ControlNet {
+export function car(wheelDepth = 1): ControlNet {
   const { radius: R, axle, centres: [front, rear] } = CAR_WHEELS;
   const outline: SidePoint[] = [{ y: front - R, z: axle, w: 1 }];
   const line = (y: number, z: number) => {
@@ -242,12 +244,13 @@ function car(): ControlNet {
   };
   // a quarter circle: the corner of its control triangle has weight √2/2
   const quarter = (cornerY: number, cornerZ: number, y: number, z: number) => {
-    outline.push({ y: cornerY, z: cornerZ, w: Math.SQRT1_2 }, { y, z, w: 1 });
+    outline.push({ y: cornerY, z: cornerZ, w: wheelDepth === 0 ? 1 : Math.SQRT1_2 }, { y, z, w: 1 });
   };
   // half a wheel below the body, from its back (yc + R) to its front (yc - R)
+  const bottom = axle - wheelDepth * R;
   const wheel = (yc: number) => {
-    quarter(yc + R, axle - R, yc, axle - R);
-    quarter(yc - R, axle - R, yc - R, axle);
+    quarter(yc + R, bottom, yc, bottom);
+    quarter(yc - R, bottom, yc - R, axle);
   };
 
   line(-1.2, 0.55);   // front face
@@ -276,6 +279,6 @@ export function allShapes(): Shape[] {
     { id: 'cup', order: 'A cup', construction: 'revolution, degree 2 profile', concept: 'a profile that turns back on itself (wall thickness)', difficulty: 8, net: cup() },
     { id: 'mushroom', order: 'A mushroom', construction: 'revolution, degree 2 profile', concept: 'an overhang: the cap hangs over the stem', difficulty: 9, net: mushroom() },
     { id: 'boat', order: 'A boat', construction: 'loft, closed hull with deck', concept: 'a stem and a transom close the body, a cabin sits on the deck', difficulty: 10, net: boat() },
-    { id: 'car', order: 'A toy car (final challenge)', construction: 'extrusion, degree 2, rational wheel arcs', concept: 'everything at once: straight panels, corners from double knots and wheels that are only round through weights', difficulty: 11, net: car() },
+    { id: 'car', order: 'A toy car (final challenge)', construction: 'extrusion, degree 2, rational wheel arcs', concept: 'everything at once: straight panels, corners from double knots and wheels that are only round through weights', difficulty: 11, net: car(), start: car(0) },
   ];
 }

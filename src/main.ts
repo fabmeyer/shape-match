@@ -4,6 +4,8 @@ import { ArcballCamera, VIEW_LABELS, type ViewName } from './arcball.ts';
 import { getPoint, getWeight, setWeight, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './controlNet.ts';
 import { PointDragger } from './pointDrag.ts';
 import { History } from './history.ts';
+import { insertKnot, knotInsertionProblem, multiplicityAfter, type Direction } from './knotInsertion.ts';
+import { knotMultiplicities } from './samples.ts';
 import { evaluate } from './nurbs.ts';
 import { ParamSpaceView } from './paramSpace.ts';
 import { PartitionView } from './partition.ts';
@@ -503,21 +505,21 @@ const dragger = new PointDragger(canvas, camera, net, {
   onBeginEdit: () => beginEdit('drag', { points: [...dragger.selected] }),
   onEdit: () => { pointsChanged(); tutorial.action('move'); },
 });
-const paramView = new ParamSpaceView(document.getElementById('uvCanvas') as HTMLCanvasElement, net, updateMath);
+const paramView = new ParamSpaceView(document.getElementById('uvCanvas') as HTMLCanvasElement, net, uvChanged);
 
 // partition of unity: one plot per parameter direction; dragging in it moves u or v
 const partitionPanel = document.getElementById('partitionPanel') as HTMLDetailsElement;
 const partitionU = new PartitionView(document.getElementById('partitionU') as HTMLCanvasElement, 'u',
-  net.countU, net.p, net.knotsU, (u) => { paramView.u = u; paramView.draw(); updateMath(); });
+  net.countU, net.p, net.knotsU, (u) => { paramView.u = u; paramView.draw(); uvChanged(); });
 const partitionV = new PartitionView(document.getElementById('partitionV') as HTMLCanvasElement, 'v',
-  net.countV, net.q, net.knotsV, (v) => { paramView.v = v; paramView.draw(); updateMath(); });
+  net.countV, net.q, net.knotsV, (v) => { paramView.v = v; paramView.draw(); uvChanged(); });
 
 // back to the centre of the parameter square
 document.getElementById('resetUV')!.addEventListener('click', () => {
   paramView.u = 0.5;
   paramView.v = 0.5;
   paramView.draw();
-  updateMath(); // marker, active points, partition plots and formulas follow (u, v)
+  uvChanged(); // marker, active points, partition plots, formulas and the knot value follow (u, v)
 });
 
 // the selection stays when rotating, but it is only shown (and editable) in select mode
@@ -529,7 +531,7 @@ function visibleSelection(): Set<number> {
 // call before every change of the control points, so it can be undone
 function beginEdit(kind: string, data?: Record<string, unknown>) {
   debugLog.log('edit', { kind, ...data });
-  undoSteps.push(net.points);
+  undoSteps.push(net);
   undoButton.disabled = false;
 }
 
@@ -619,16 +621,21 @@ function updateOverlayNotice() {
 function undo() {
   const previous = undoSteps.pop();
   if (!previous) return;
-  net.points.set(previous);
   debugLog.log('edit', { kind: 'undo' });
-  undoButton.disabled = undoSteps.size === 0;
-  pointsChanged();
+  if (sameLayout(previous, net)) {
+    net.points.set(previous.points);
+    undoButton.disabled = undoSteps.size === 0;
+    pointsChanged();
+  } else {
+    setLearner(previous, true); // undoing a knot insertion: the old Layout comes back
+  }
 }
 
 // back to the starting Learner surface of the Task
 function resetPoints() {
-  if (!sameLayout(net, task.start)) { // the Layout changed (knot insertion): start over
-    setLearner(cloneNet(task.start));
+  if (!sameLayout(net, task.start)) { // the Layout changed (knot insertion): back to the start's Layout
+    beginEdit('reset');
+    setLearner(cloneNet(task.start), true);
     return;
   }
   beginEdit('reset');
@@ -756,13 +763,79 @@ for (const input of [weightSlider, weightNumber]) {
 }
 
 // ---------------------------------------------------------
+// Knot insertion: one more knot in u or v, the shape stays, the Layout changes (knotInsertion.ts)
+// ---------------------------------------------------------
+
+const knotPanel = document.getElementById('knotPanel') as HTMLElement;
+const knotDirection = document.getElementById('knotDirection') as HTMLSelectElement;
+const knotValue = document.getElementById('knotValue') as HTMLInputElement;
+const knotInfo = document.getElementById('knotInfo') as HTMLElement;
+const knotStatus = document.getElementById('knotStatus') as HTMLElement;
+// a value this close to an existing knot inserts that knot again (raises its multiplicity)
+const KNOT_SNAP = 0.01;
+
+const direction = () => knotDirection.value as Direction;
+
+// the knot value follows the pink dot (u or v) until the learner types one
+function syncKnotValue() {
+  if (document.activeElement === knotValue) return;
+  knotValue.value = (direction() === 'u' ? paramView.u : paramView.v).toFixed(3);
+}
+
+// (u, v) moved in the parameter space or partition view
+function uvChanged() {
+  updateMath();
+  syncKnotValue();
+}
+
+function interiorKnots(knots: number[]): string {
+  const inside = [...knotMultiplicities(knots)].filter(([t]) => t > knots[0] && t < knots[knots.length - 1]);
+  return inside.length ? inside.map(([t, m]) => (m > 1 ? `${+t.toFixed(3)} (×${m})` : `${+t.toFixed(3)}`)).join(', ') : 'none';
+}
+
+function updateKnotPanel() {
+  knotInfo.textContent = `Degree ${net.p} × ${net.q}, ${net.countU} × ${net.countV} control points. `
+    + `Interior knots in u: ${interiorKnots(net.knotsU)}; in v: ${interiorKnots(net.knotsV)}.`;
+  syncKnotValue();
+}
+
+function snappedKnot(t: number): number {
+  const knots = direction() === 'u' ? net.knotsU : net.knotsV;
+  const near = knots.filter((k) => k > knots[0] && k < knots[knots.length - 1] && Math.abs(k - t) <= KNOT_SNAP);
+  return near.length ? near.reduce((a, b) => (Math.abs(a - t) <= Math.abs(b - t) ? a : b)) : Number(t.toFixed(3));
+}
+
+function insertKnotHere() {
+  if (!task.tools.knotInsertion) return;
+  const dir = direction();
+  const t = snappedKnot(Number(knotValue.value));
+  const problem = knotInsertionProblem(net, dir, t);
+  if (problem) {
+    knotStatus.textContent = problem;
+    return;
+  }
+  const degree = dir === 'u' ? net.p : net.q;
+  const multiplicity = multiplicityAfter(net, dir, t);
+  beginEdit('knot', { direction: dir, t });
+  setLearner(insertKnot(net, dir, t), true);
+  knotStatus.textContent = `Inserted ${dir} = ${t} (multiplicity ${multiplicity} of degree ${degree}`
+    + `${multiplicity === degree ? ': a crease is now possible there' : ''}). The shape is unchanged.`;
+}
+
+document.getElementById('insertKnot')!.addEventListener('click', insertKnotHere);
+knotDirection.addEventListener('change', () => { knotValue.blur(); syncKnotValue(); });
+knotValue.addEventListener('keydown', (e) => { if (e.key === 'Enter') insertKnotHere(); });
+
+// ---------------------------------------------------------
 // Loading a Task, changing the Layout
 // ---------------------------------------------------------
 
 // a new Learner surface, possibly with another Layout: everything that depends on the Layout is rebuilt
 // (also needed inside a Level when knot insertion changes the Layout)
-function setLearner(next: ControlNet) {
+// keepHistory: the change is an undoable step inside the Level (knot insertion, its undo, Reset)
+function setLearner(next: ControlNet, keepHistory = false) {
   net = next;
+  knotStatus.textContent = ''; // about the previous Layout
   gradeCurrent = false;
   learner?.destroy();
   learner = new SurfaceGpu(device, pipelines, cameraBuffer, learnerColorBuffer, net);
@@ -790,9 +863,9 @@ function setLearner(next: ControlNet) {
     ],
   });
 
-  // the old undo steps and selection belong to the old Layout
-  undoSteps.clear();
-  undoButton.disabled = true;
+  // a new Level: the old undo steps belong to another Level; the selection always belongs to the old Layout
+  if (!keepHistory) undoSteps.clear();
+  undoButton.disabled = undoSteps.size === 0;
   dragger.net = net;
   dragger.selected.clear();
   paramView.net = net;
@@ -802,6 +875,7 @@ function setLearner(next: ControlNet) {
   updateMath();
   updateWeightPanel();
   updateHint();
+  updateKnotPanel();
 }
 
 function loadTask(next: Task) {
@@ -821,6 +895,8 @@ function loadTask(next: Task) {
   document.getElementById('seedStatus')!.hidden = true;
   taskPanel.setTask(task.title, task.text, toolsText(task.tools));
   dragger.allowMove = task.tools.movePoints;
+  knotPanel.hidden = !task.tools.knotInsertion;
+  knotStatus.textContent = '';
 
   target?.destroy();
   target = new SurfaceGpu(device, pipelines, cameraBuffer, targetColorBuffer, task.target,

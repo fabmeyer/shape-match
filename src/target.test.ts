@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allTasks, changedStart, cloneNet, sameLayout, startChange, toolsText } from './target.ts';
 import { flatControlNet, getPoint, getWeight, setPoint } from './controlNet.ts';
 import { checkLayout } from './shapeChecks.ts';
-import { allShapes } from './shapes.ts';
+import { allShapes, CAR_WHEELS } from './shapes.ts';
 import { calibrate, grade, gradingConfig } from './grading.ts';
 import { pairedDistance, shapeDistance } from './shapeDistance.ts';
 import { applyFit } from './alignment.ts';
@@ -124,15 +124,38 @@ describe('starting surfaces of the library shapes', () => {
     }
   });
 
-  it('keep the Layout and the weights of the Target', () => {
+  it('keep the Layout and the weights of the Target (the car: the Layout only)', () => {
     const shapeIds = new Set(allShapes().map((s) => s.id));
     for (const task of tasks.filter((t) => shapeIds.has(t.id))) {
       expect(sameLayout(task.start, task.target)).toBe(true);
+      if (task.id === 'car') continue;
       for (let k = 0; k < task.start.countU * task.start.countV; k++) expect(getWeight(task.start, k)).toBeCloseTo(getWeight(task.target, k), 12);
     }
   });
 
-  it.each(['boat', 'car'])('starts the %s undistorted horizontally and half-height', (id) => {
+  it('starts the car with flat wheels: wheel depth 0 on the sill line, weight 1 where the Target has √2/2', () => {
+    const task = tasks.find((t) => t.id === 'car')!;
+    let flattened = 0;
+    for (let k = 0; k < task.target.countU * task.target.countV; k++) {
+      const target = getPoint(task.target, k), start = getPoint(task.start, k);
+      expect(start[0]).toBeCloseTo(target[0], 6);
+      expect(start[1]).toBeCloseTo(target[1], 6);
+      const w = getWeight(task.target, k);
+      if (Math.abs(w - Math.SQRT1_2) < 1e-6) expect(getWeight(task.start, k)).toBe(1);
+      else expect(getWeight(task.start, k)).toBeCloseTo(w, 6);
+      const row = Math.floor(k / task.target.countU);
+      if (row === 0 || row === task.target.countV - 1) continue; // the caps sit at the outline's centre
+      if (target[2] < CAR_WHEELS.axle - 1e-6) {
+        flattened++;
+        expect(start[2]).toBeCloseTo(CAR_WHEELS.axle, 6); // the wheel points move up onto the sill
+      } else {
+        expect(start[2]).toBeCloseTo(target[2], 6);       // everything else is the finished car
+      }
+    }
+    expect(flattened).toBeGreaterThan(0);
+  });
+
+  it.each(['boat'])('starts the %s undistorted horizontally and half-height', (id) => {
     const task = tasks.find((t) => t.id === id)!;
     for (let k = 0; k < task.target.countU * task.target.countV; k++) {
       const target = getPoint(task.target, k);
@@ -144,7 +167,7 @@ describe('starting surfaces of the library shapes', () => {
     }
   });
 
-  it.each([['boat', 10], ['car', 11]] as const)('starts the %s closer than the previous multi-axis distortion', (id, difficulty) => {
+  it.each([['boat', 10]] as const)('starts the %s closer than the previous multi-axis distortion', (id, difficulty) => {
     const task = tasks.find((t) => t.id === id)!;
     const res = 24;
     const distance = (start: typeof task.start) => {

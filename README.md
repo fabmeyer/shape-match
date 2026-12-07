@@ -16,6 +16,10 @@ surfaces. **Overlay** places the translucent Target over the editable surface us
 Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**
 button suggests an editable point direction or weight change without reducing Stars.
 **Explore NURBS** contains the parameter, partition and formula views.
+On the shape-library Levels, **Knots** inserts a knot in u or v at the pink dot's value (Boehm's
+algorithm): the shape stays the same and the net gets one more row or column of control points;
+inserting a knot up to the degree makes a crease. Undo and Reset bring the old Layout back. The car
+starts with flat wheels: pull them down and find the √2/2 weights.
 Shape-library Levels start with a reproducibly randomized three-dimensional deformation on each new
 attempt; its starting RMS stays within 20% of the original Level's start. Reset returns to that
 attempt's start. Stars and passing use RMS alone, so small localized defects can pass.
@@ -83,6 +87,7 @@ are imported with `?raw`.
 | `src/tutorial.ts` | Guided Level 1, tutorial state and the separate weight illustration |
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
+| `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |
 | `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
 | `src/attempt.ts` | Seeded starting surfaces and rejection of starts that already pass |
 | `src/debugLog.ts` | Event log and debug report |

@@ -116,6 +116,7 @@ export class ErrorPass {
   private learnerNet?: ControlNet;
   private learnerShift = 0;
   private target?: SurfaceGrid;
+  private targetAlsoAt?: ControlNet; // the net whose sample positions the target grid also has
   private learner?: SurfaceGrid;
   private diagonal = 1;
   private directions: Direction[] = [];
@@ -182,8 +183,7 @@ export class ErrorPass {
   // a new Level: the Target only changes here
   setTarget(net: ControlNet): void {
     this.targetNet = net;
-    this.target?.destroy();
-    this.target = new SurfaceGrid(this.device, this.tessellatePipeline, net, this.res);
+    this.buildTarget();
     this.diagonal = boundingDiagonal(sampleSurface(net, this.res)); // same samples as the GPU grid
     this.rebuildDirections();
   }
@@ -193,9 +193,24 @@ export class ErrorPass {
   setLearner(net: ControlNet, shift = 0): void {
     this.learnerNet = net;
     this.learnerShift = shift;
+    if (this.targetAlsoAt !== this.otherGrid(this.learnerNet)) this.buildTarget();
     this.learner?.destroy();
-    this.learner = new SurfaceGrid(this.device, this.tessellatePipeline, net, this.res, { shift });
+    this.learner = new SurfaceGrid(this.device, this.tessellatePipeline, net, this.res,
+      { shift, alsoAt: this.otherGrid(this.targetNet) });
     this.rebuildDirections();
+  }
+
+  // with different knots (after knot insertion) each grid also gets the other surface's sample positions,
+  // so both grids keep the same size and the same (u, v): paired distances and the Best fit still work
+  private otherGrid(other: ControlNet | undefined): ControlNet | undefined {
+    return other && !this.sameGridLayout() ? other : undefined;
+  }
+
+  private buildTarget(): void {
+    if (!this.targetNet) return;
+    this.targetAlsoAt = this.otherGrid(this.learnerNet);
+    this.target?.destroy();
+    this.target = new SurfaceGrid(this.device, this.tessellatePipeline, this.targetNet, this.res, { alsoAt: this.targetAlsoAt });
   }
 
   // the learner's control points changed (drag, weight, undo): same Layout, new positions
@@ -236,7 +251,7 @@ export class ErrorPass {
     }
     const { distance } = this.pipelines;
     let learnerPositions = this.learner.positions;
-    if (this.lineUp && this.learnerShift === 0 && this.sameGridLayout()
+    if (this.lineUp && this.learnerShift === 0
       && this.learner.resU === this.target.resU && this.learner.resV === this.target.resV) {
       this.fitStage = this.createFitStage(this.learner, this.target);
       learnerPositions = this.fitStage.moved;

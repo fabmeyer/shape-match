@@ -1,3 +1,4 @@
+import { getPoint, setPoint, type Point3 } from './controlNet.ts';
 import { cloneNet, type Task } from './target.ts';
 import { calibrate, grade, gradingConfig, type Distance } from './grading.ts';
 import { targetBounds } from './targetPreview.ts';
@@ -5,16 +6,15 @@ import { targetBounds } from './targetPreview.ts';
 const MAX_ATTEMPTS = 8;
 type Axes = [number, number, number];
 
+// between the Target and the designed start, per axis, then scaled about the Target's centre; the start's
+// weights stay (the car starts with weight 1 on its flat wheels, the Target has √2/2)
 export function randomStart(task: Task, amounts: Axes, scales: Axes): Task['start'] {
-  const start = cloneNet(task.target);
+  const start = cloneNet(task.start);
   const centre = targetBounds(task.target).centre;
-  for (let i = 0; i < start.points.length; i += 4) {
-    const weight = start.points[i + 3];
-    for (let axis = 0; axis < 3; axis++) {
-      const target = task.target.points[i + axis];
-      start.points[i + axis] = target + amounts[axis] * (task.start.points[i + axis] - target)
-        + (scales[axis] - 1) * (target - centre[axis] * weight);
-    }
+  for (let k = 0; k < start.countU * start.countV; k++) {
+    const target = getPoint(task.target, k), designed = getPoint(task.start, k);
+    setPoint(start, k, [0, 1, 2].map((axis) => target[axis] + amounts[axis] * (designed[axis] - target[axis])
+      + (scales[axis] - 1) * (target[axis] - centre[axis])) as Point3);
   }
   return start;
 }

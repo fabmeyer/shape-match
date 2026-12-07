@@ -15,7 +15,7 @@ The surface the learner edits during a Task.
 _Avoid_: User shape, user surface
 
 **Layout**:
-The structure of a control net: the number of control points in u and v, the degrees and the knot vectors. The Target and the starting Learner surface of a Level share one Layout. Different Levels can have different Layouts.
+The structure of a control net: the number of control points in u and v, the degrees and the knot vectors. The Target and the starting Learner surface of a Level share one Layout. Different Levels can have different Layouts. Inside a Level, knot insertion changes the Learner surface's Layout without changing its shape.
 _Avoid_: Net structure, topology
 
 **Reference model**:

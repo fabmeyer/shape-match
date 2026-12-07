@@ -39,6 +39,16 @@ The following changes are agreed and implemented.
   requirement for Stars and Passed: use RMS alone, retaining maximum gap as a developer diagnostic.
   Small defects may therefore pass if their contribution to RMS is small. This revises
   [ADR 0002](adr/0002-shape-distance-point-to-triangle.md).
+- **Knot insertion (implemented, #19):** Boehm's algorithm in u or v (`src/knotInsertion.ts`) on every
+  shape-library Level, from a Knots section on the Workbench. The value follows the pink dot in the parameter
+  space and snaps to a nearby knot to raise its multiplicity, up to the degree (a crease). The shape stays the
+  same, the Layout grows by a row or column; Undo and Reset bring the old Layout back. With different knots,
+  the Learner surface and the Target are both sampled at the knots of both, so the Best fit and the Paired
+  distance still pair the same (u, v). Level 1 and the teaching Levels keep their Layout.
+- **Car start (implemented, #22):** the car starts as the same car with wheel depth 0: the wheel points lie on
+  the sill line and its wheel corners have weight 1, so the learner pulls the wheels down and finds the √2/2
+  weights. **Section selection is not built**: the start only differs in the 8 wheel columns, and the
+  existing rectangle selection (Shift+click, drag on empty space) selects a whole wheel column at once.
 - **Deferred:** Azure deployment and testing with real people remain to be decided.
 
 ## 1. Where we stand
@@ -119,7 +129,7 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 
 **The car in detail**: like a car drawn from basic shapes, with a body, a cabin and two round wheels. The outline seen from the side is pushed across the car's width, like the house. The outline is degree 2 with every interior knot twice, so it is 11 pieces with sharp corners between them. A straight piece has its middle control point halfway between its ends. A wheel is two quarter circles below the body whose corner points have weight √2/2. It has 92 control points, down from 116.
 
-**Starting surfaces**: Tent and Star are flattened and stretched; House is also narrower in y. Boat and Car have an undistorted, half-height baseline. Revolutions are flattened and lean backwards while keeping their rings round. Seeded attempts vary the deformation while retaining round rings and keeping starting RMS within 20% of the baseline. Starts keep the Target's Layout and weights (ADR 0001).
+**Starting surfaces**: Tent and Star are flattened and stretched; House is also narrower in y. Boat has an undistorted, half-height baseline; Car starts with flat wheels (wheel depth 0, weight 1 at the wheel corners). Revolutions are flattened and lean backwards while keeping their rings round. Seeded attempts vary the deformation while retaining round rings and keeping starting RMS within 20% of the baseline. Starts keep the Target's Layout (ADR 0001) and, except the car's wheel corners, its weights.
 
 The script checks every Layout (knot count, clamped, degree ≤ 3, weights > 0). For the closed shapes it checks that the seam closes, that the caps of the extrusions close, and that every revolution is round to 1e-5. That last check also tests `nurbs.ts` until the Reference models exist.
 

@@ -51,3 +51,15 @@ export function samplePositions(knots: number[], degree: number, n: number, shif
   }
   return out;
 }
+
+// the sample positions of two grids together (sorted, values closer than SAME count once): when the
+// Learner surface and the Target have different knots (after knot insertion), both are sampled at the
+// knots of both, so their error grids have the same size and the same (u, v) again (paired, Best fit)
+export function mergedPositions(a: number[], b: number[]): number[] {
+  const out: number[] = [];
+  for (const t of [...a, ...b].sort((x, y) => x - y)) {
+    if (out.length > 0 && t - out[out.length - 1] < SAME) continue;
+    out.push(t);
+  }
+  return out;
+}

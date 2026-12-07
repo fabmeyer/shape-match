@@ -50,7 +50,7 @@ describe('random starting surfaces', () => {
     expect(sameLayout(start, task.target)).toBe(true);
     const count = start.countU * start.countV;
     for (let k = 0; k < count; k++) {
-      expect(getWeight(start, k)).toBe(getWeight(task.target, k));
+      expect(getWeight(start, k)).toBeCloseTo(getWeight(task.start, k), 6); // the designed start's weights
       const target = getPoint(task.target, k);
       const original = getPoint(task.start, k);
       const point = getPoint(start, k);

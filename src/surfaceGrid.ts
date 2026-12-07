@@ -3,7 +3,7 @@
 // everything here depends on the Layout and the grid, so a new Layout means a new SurfaceGrid (ADR 0001)
 import type { ControlNet } from './controlNet.ts';
 import { BufferSet } from './gpuBuffer.ts';
-import { samplePositions } from './samples.ts';
+import { mergedPositions, samplePositions } from './samples.ts';
 import tessellateCode from './shaders/tessellate.wgsl?raw';
 
 const WORKGROUP = 8; // @workgroup_size(8, 8) in tessellate.wgsl
@@ -39,14 +39,19 @@ export class SurfaceGrid {
 
   // res: uniform samples per direction before the knots; shift moves the uniform grid by a fraction of a cell
   // points: the control points to upload; usually net.points, the drawn Target passes a shifted copy
+  // alsoAt: another surface whose sample positions are added (the error grid after knot insertion)
   constructor(device: GPUDevice, pipeline: GPUComputePipeline, net: ControlNet, res: number,
-    { points = net.points, shift = 0 }: { points?: Float32Array; shift?: number } = {}) {
+    { points = net.points, shift = 0, alsoAt }: { points?: Float32Array; shift?: number; alsoAt?: ControlNet } = {}) {
     this.device = device;
     this.pipeline = pipeline;
     this.buffers = new BufferSet(device);
 
-    const samplesU = samplePositions(net.knotsU, net.p, res, shift);
-    const samplesV = samplePositions(net.knotsV, net.q, res, shift);
+    let samplesU = samplePositions(net.knotsU, net.p, res, shift);
+    let samplesV = samplePositions(net.knotsV, net.q, res, shift);
+    if (alsoAt) {
+      samplesU = mergedPositions(samplesU, samplePositions(alsoAt.knotsU, alsoAt.p, res, shift));
+      samplesV = mergedPositions(samplesV, samplePositions(alsoAt.knotsV, alsoAt.q, res, shift));
+    }
     this.resU = samplesU.length;
     this.resV = samplesV.length;
     this.sampleCount = this.resU * this.resV;

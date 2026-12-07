@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { insertKnot } from './knotInsertion.ts';
 import { flatControlNet, getPoint, setPoint, type ControlNet } from './controlNet.ts';
 import { allShapes } from './shapes.ts';
 import { pairedDistance, pointTriangleDistance2, sampleSurface, shapeDistance } from './shapeDistance.ts';
@@ -117,11 +118,17 @@ describe('shapeDistance lined up (nearest point after the best fit)', () => {
     expect(pairedDistance(house.target, learner, RES, true).rms).toBeGreaterThan(0.003);
   });
 
-  it('rejects alignment when the Layouts or sample grids differ', () => {
+  it('rejects alignment on a shifted grid', () => {
     const vase = allShapes().find((s) => s.id === 'vase')!.net;
-    const plane = flatControlNet();
-    expect(() => shapeDistance(vase, plane, { res: RES, align: true })).toThrow(/same Layout and sample grid/);
     expect(() => shapeDistance(vase, vase, { res: RES, align: true, learnerShift: 0.5 })).toThrow(/same Layout and sample grid/);
+  });
+
+  it('lines up a surface with inserted knots: another Layout, the same shape, distance 0', () => {
+    const vase = allShapes().find((s) => s.id === 'vase')!.net;
+    const refined = insertKnot(insertKnot(vase, 'u', 0.3), 'v', 0.55);
+    const d = shapeDistance(vase, refined, { res: RES, align: true });
+    expect(d.rms).toBeLessThan(1e-6);
+    expect(d.diagonal).toBeCloseTo(shapeDistance(vase, vase, { res: RES }).diagonal, 12);
   });
 });
 
@@ -168,7 +175,7 @@ describe('pairedDistance (the same grid point on both surfaces)', () => {
     expect(pairedDistance(tent.target, cloneNet(tent.target), RES).rms).toBe(0);
   });
 
-  it('needs the same Layout for both surfaces', () => {
-    expect(() => pairedDistance(ball, flatControlNet(), RES)).toThrow(/same Layout/);
+  it('pairs a surface with inserted knots with the original: the same (u, v), distance 0', () => {
+    expect(pairedDistance(ball, insertKnot(ball, 'v', 0.4), RES).rms).toBeLessThan(1e-6);
   });
 });

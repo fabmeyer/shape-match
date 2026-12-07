@@ -18,7 +18,7 @@ export function toolsText(t: Tools): string {
 export interface Tools {
   movePoints: boolean;
   weights: boolean;
-  knotInsertion: boolean; // not built yet (issue #19)
+  knotInsertion: boolean; // insert knots in u or v (knotInsertion.ts); changes the Layout
 }
 
 export interface Task {
@@ -35,7 +35,9 @@ export interface Task {
   roundStart?: boolean; // seeded variations preserve the circular rings of a revolution
 }
 
-const ALL_TOOLS: Tools = { movePoints: true, weights: true, knotInsertion: false };
+// the shape library uses everything; Level 1 keeps its Layout (it teaches local support)
+const ALL_TOOLS: Tools = { movePoints: true, weights: true, knotInsertion: true };
+const POINTS_AND_WEIGHTS: Tools = { movePoints: true, weights: true, knotInsertion: false };
 
 export function cloneNet(net: ControlNet): ControlNet {
   return { ...net, knotsU: [...net.knotsU], knotsV: [...net.knotsV], points: net.points.slice() };
@@ -59,7 +61,7 @@ export function level1(): Task {
     text: 'Move one control point so that your surface (blue) matches the target (orange). Which point, and how far?',
     target,
     start: flatControlNet(),
-    tools: ALL_TOOLS,
+    tools: POINTS_AND_WEIGHTS,
   };
 }
 
@@ -173,7 +175,7 @@ export function shapeTask(shape: Shape): Task {
     text: `${shape.order}. ${capitalized(shape.concept)}.`,
     target: shape.net,
     start: shape.start ?? changedStart(shape.net,
-      shape.id === 'boat' || shape.id === 'car' ? HALF_HEIGHT_START : startChange(shape.difficulty, shape.construction.startsWith('revolution'))),
+      shape.id === 'boat' ? HALF_HEIGHT_START : startChange(shape.difficulty, shape.construction.startsWith('revolution'))),
     tools: ALL_TOOLS,
     metric: complex ? 'nearest' : undefined,
     grading: complex ? COMPLEX_GRADING : undefined,

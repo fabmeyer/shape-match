@@ -314,6 +314,24 @@
       </label>
     </section>
 
+    <section id="knotPanel" hidden>
+      <h2>Knots</h2>
+      <p id="knotInfo" class="muted"></p>
+      <label class="row">
+        Insert in
+        <select id="knotDirection" aria-label="Knot direction">
+          <option value="u">u</option>
+          <option value="v">v</option>
+        </select>
+        at
+        <input id="knotValue" type="number" min="0" max="1" step="0.01" aria-label="Knot value">
+      </label>
+      <p><button id="insertKnot" class="panel-button" type="button">Insert knot</button></p>
+      <p class="muted">The value follows the pink dot in the parameter space. The shape stays the same, but you get
+        one more row or column of control points. Insert the same knot up to the degree for a sharp crease.</p>
+      <p id="knotStatus" role="status" class="muted"></p>
+    </section>
+
     <section>
       <details id="learningTools" class="section">
       <summary>Explore NURBS</summary>

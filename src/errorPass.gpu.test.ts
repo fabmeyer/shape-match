@@ -1,6 +1,7 @@
 // the GPU error pass against the CPU reference (shapeDistance.ts)
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { flatControlNet, getPoint, setPoint, type ControlNet } from './controlNet.ts';
+import { insertKnot } from './knotInsertion.ts';
 import { ErrorPass, measureLevel } from './errorPass.ts';
 import { pairedDistance, PAIRED_RES, shapeDistance } from './shapeDistance.ts';
 import { allShapes, CAR_WHEELS } from './shapes.ts';
@@ -276,7 +277,7 @@ describe('aligned geometric distance', () => {
     }
   });
 
-  it('aligns a rotated and moved shape and rejects incompatible grids instead of silently skipping alignment', async () => {
+  it('aligns a rotated and moved shape, also after knot insertion changed its Layout', async () => {
     const target = shape('boat');
     const learner = moved(target, 0.4, -0.2);
     const q: [number, number, number, number] = [0, Math.sin(0.2), 0, Math.cos(0.2)];
@@ -284,8 +285,10 @@ describe('aligned geometric distance', () => {
     pass.setTarget(target);
     pass.setLearner(learner);
     expect((await pass.measure()).hausdorff).toBeLessThan(1e-5);
-    pass.setLearner(flatControlNet());
-    await expect(pass.measure()).rejects.toThrow(/same Layout and sample grid/);
+    pass.setLearner(insertKnot(insertKnot(learner, 'u', 0.42), 'v', 0.3));
+    expect((await pass.measure()).hausdorff).toBeLessThan(1e-5);
+    pass.setLearner(learner);
+    expect((await pass.measure()).hausdorff).toBeLessThan(1e-5);
   });
 
   it('rewards a relocated Star cap and grades a displaced tip by RMS', async () => {

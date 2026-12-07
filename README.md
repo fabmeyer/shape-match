@@ -32,7 +32,16 @@ npm run dev        # open http://localhost:5173 in Chrome or Edge
 npm run typecheck
 npm test           # vitest in Node: NURBS, sample positions, shapes, Tasks, Shape distance
 npm run test:gpu   # vitest in headless Chromium with WebGPU: GPU passes against the CPU reference
+node scripts/experiments.ts   # experiments E1 and E2 -> docs/experiments/, write-up in docs/EXPERIMENTS.md
 ```
+
+### Performance panel
+
+The **Performance** section of the side panel shows the GPU time of the evaluate pass (the surfaces on the
+render grid, only when a net changes) and of the error pass (the Shape distance), the FPS, the sample counts of
+both grids and the adapter name. The times come from timestamp queries (the optional `timestamp-query`
+feature); without it the panel says "not available". Chrome rounds timestamps to 0.1 ms unless started with
+`--enable-dawn-features=allow_unsafe_apis`.
 
 ### Debug report
 
@@ -88,6 +97,8 @@ are imported with `?raw`.
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
 | `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |
+| `src/gpuTimer.ts` | GPU time of a pass with timestamp queries, for the Performance panel |
+| `src/experiments.ts` | Experiments E1 and E2 (Noise floor, moved control point); run by `scripts/experiments.ts` |
 | `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
 | `src/attempt.ts` | Seeded starting surfaces and rejection of starts that already pass |
 | `src/debugLog.ts` | Event log and debug report |

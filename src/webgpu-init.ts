@@ -7,6 +7,7 @@ export interface WebGPUContext {
   canvas: HTMLCanvasElement;
   format: GPUTextureFormat;
   adapterName: string; // for the debug report and the Performance panel
+  timestamps: boolean;  // 'timestamp-query' is available: the Performance panel can time the passes
 }
 
 export async function initWebGPU(canvas: HTMLCanvasElement): Promise<WebGPUContext> {
@@ -19,7 +20,9 @@ export async function initWebGPU(canvas: HTMLCanvasElement): Promise<WebGPUConte
     throw new Error('No suitable GPU adapter found.');
   }
 
-  const device = await adapter.requestDevice();
+  // optional: without it the Performance panel says 'not available' instead of a time
+  const timestamps = adapter.features.has('timestamp-query');
+  const device = await adapter.requestDevice({ requiredFeatures: timestamps ? ['timestamp-query'] : [] });
   device.lost.then((info) => {
     console.error(`WebGPU device was lost: ${info.message}`);
   });
@@ -43,5 +46,5 @@ export async function initWebGPU(canvas: HTMLCanvasElement): Promise<WebGPUConte
   configure();
   new ResizeObserver(configure).observe(canvas);
 
-  return { device, context, canvas, format, adapterName };
+  return { device, context, canvas, format, adapterName, timestamps };
 }

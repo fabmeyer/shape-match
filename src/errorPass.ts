@@ -14,6 +14,7 @@
 // align.wgsl fits the learner's samples to those points, transform.wgsl moves them again. Last, distance.wgsl
 // measures the moved samples. The refinement reduces sensitivity to the control point distribution
 // (shapeDistance() on the CPU does the same steps).
+import type { GpuTimer } from './gpuTimer.ts';
 import type { ControlNet } from './controlNet.ts';
 import { boundingDiagonal, combine, ERROR_RES, ICP_STEPS, sampleSurface, type DistanceSums, type Metric } from './shapeDistance.ts';
 import { BufferSet } from './gpuBuffer.ts';
@@ -103,6 +104,8 @@ interface FitStage {
 }
 
 export class ErrorPass {
+  // times the error pass for the Performance panel (gpuTimer.ts); unset: not timed
+  timer?: GpuTimer;
   private device: GPUDevice;
   private tessellatePipeline: GPUComputePipeline;
   private pipelines: ErrorPipelines;
@@ -334,7 +337,7 @@ export class ErrorPass {
     }
     const device = this.device;
     const encoder = device.createCommandEncoder({ label: 'error pass' });
-    const compute = encoder.beginComputePass({ label: 'error pass' });
+    const compute = encoder.beginComputePass({ label: 'error pass', timestampWrites: this.timer?.begin() });
     this.target.tessellate(compute);  // only if it changed (once per Level)
     this.learner.tessellate(compute); // only if the control points changed
     const stage = this.fitStage;
@@ -386,6 +389,7 @@ export class ErrorPass {
       }
     }
     compute.end();
+    this.timer?.resolve(encoder);
 
     // each measurement gets its own staging buffer, so two can overlap
     // the six sums, then the best fit: (rotation, two centres) is all the animation needs of it
@@ -394,6 +398,7 @@ export class ErrorPass {
     encoder.copyBufferToBuffer(this.results, 0, staging, 0, resultBytes);
     encoder.copyBufferToBuffer(this.alignment, 0, staging, resultBytes, 48);
     device.queue.submit([encoder.finish()]);
+    void this.timer?.collect();
     const res = this.res;
     const diagonal = this.diagonal;
     const aligned = this.aligning;

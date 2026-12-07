@@ -3,6 +3,7 @@
 //   setLevel:  a new Level. Measures its Noise floor and its start (calibration) in the background
 //   update():  once per frame. Starts a measurement if the net changed and none is on its way
 //   check():   the Shape match check. A fresh measurement of the surface as it is now, after the calibration
+import { GpuTimer } from './gpuTimer.ts';
 import type { ControlNet } from './controlNet.ts';
 import { ErrorPass, measureLevel, type GpuShapeDistance, type HeatSource } from './errorPass.ts';
 import { ERROR_RES, PAIRED_RES, type Metric } from './shapeDistance.ts';
@@ -45,8 +46,20 @@ export class Grader {
     this.device = device;
     this.tessellatePipeline = tessellatePipeline;
     this.pass = new ErrorPass(device, tessellatePipeline);
+    this.pass.timer = GpuTimer.create(device, 'error pass');
     this.pass.align = DEFAULT_ALIGN;
     this.metric = DEFAULT_METRIC;
+  }
+
+  // GPU time of the live error pass (the Performance panel); undefined without 'timestamp-query'
+  get errorTimer(): GpuTimer | undefined {
+    return this.pass.timer;
+  }
+
+  // the learner's error grid: samples per direction, the knots included
+  get errorGrid(): { resU: number; resV: number } | undefined {
+    const source = this.pass.heatSource;
+    return source && { resU: source.resU, resV: source.resV };
   }
 
   // line up before measuring; the Level is calibrated again with it

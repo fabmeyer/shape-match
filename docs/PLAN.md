@@ -49,6 +49,15 @@ The following changes are agreed and implemented.
   the sill line and its wheel corners have weight 1, so the learner pulls the wheels down and finds the √2/2
   weights. **Section selection is not built**: the start only differs in the 8 wheel columns, and the
   existing rectangle selection (Shift+click, drag on empty space) selects a whole wheel column at once.
+- **Performance panel (implemented, #13):** `timestamp-query` is requested as an optional feature. The evaluate
+  pass (render grid) and the live error pass are timed separately (`src/gpuTimer.ts`, mean of the last 30
+  passes). A collapsible Performance section shows both, FPS, the render and error grid sample counts and the
+  adapter name; without the feature it says "not available".
+- **Experiments E1 and E2 (done, #15):** `node scripts/experiments.ts`, write-up in [EXPERIMENTS.md](EXPERIMENTS.md).
+  The Noise floor falls like h (point to point) and h² (point to triangle) as expected, and the distance grows
+  linearly and monotonically with a moved control point.
+- **Reference models (dropped, #7):** not built. Correctness rests on the lecture's worked example and the
+  GPU-against-CPU tests of tessellation and the error pass.
 - **Deferred:** Azure deployment and testing with real people remain to be decided.
 
 ## 1. Where we stand
@@ -79,7 +88,7 @@ Priorities until 17.12: (1) error pass + evaluation, (2) Levels with the Solved 
 
 ### 3.1 Correctness
 - The worked example from the lecture: cubic, 7 points, U = [0,0,0,0, .25, .5, .75, 1,1,1,1], u = 0.42 → span 4, basis [0.0082, 0.3588, 0.5807, 0.0524]. `nurbs.ts` already matches it (checked 25.11).
-- The course provides no test models, so we build our own **Reference models** with exact geometry (#7). **Not built yet** (planned for 10.12): an **open patch** (bicubic Bézier, against the Bernstein form), a **sphere** (every point at distance r from the centre) and a **torus** (every point fulfils (√(x² + y²) − R)² + z² = r²). Every sample can be checked, not just a few (u, v).
+- The course provides no test models. Reference models with exact geometry (#7) were planned but **dropped**: an **open patch** (bicubic Bézier, against the Bernstein form), a **sphere** (every point at distance r from the centre) and a **torus** (every point fulfils (√(x² + y²) − R)² + z² = r²). Every sample can be checked, not just a few (u, v).
 - Built so far: GPU tessellation is compared with the CPU `evaluate()` on the lecture net, Ball, Vase and House (`src/surfaceGrid.gpu.test.ts`), and the GPU Shape distance with the CPU reference (`src/errorPass.gpu.test.ts`).
 - Once the Reference models exist, each check runs twice: on the CPU (`nurbs.ts`, vitest) and on the GPU (`tessellate.wgsl` with a readback), with a fixed f32 tolerance. The sphere and the torus also test rational and closed surfaces.
 
@@ -131,7 +140,7 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 
 **Starting surfaces**: Tent and Star are flattened and stretched; House is also narrower in y. Boat has an undistorted, half-height baseline; Car starts with flat wheels (wheel depth 0, weight 1 at the wheel corners). Revolutions are flattened and lean backwards while keeping their rings round. Seeded attempts vary the deformation while retaining round rings and keeping starting RMS within 20% of the baseline. Starts keep the Target's Layout (ADR 0001) and, except the car's wheel corners, its weights.
 
-The script checks every Layout (knot count, clamped, degree ≤ 3, weights > 0). For the closed shapes it checks that the seam closes, that the caps of the extrusions close, and that every revolution is round to 1e-5. That last check also tests `nurbs.ts` until the Reference models exist.
+The script checks every Layout (knot count, clamped, degree ≤ 3, weights > 0). For the closed shapes it checks that the seam closes, that the caps of the extrusions close, and that every revolution is round to 1e-5. That last check also tests `nurbs.ts`.
 
 Not possible as one surface: a house with a separate roof, a tree with a separate trunk, a car with four separate wheels. Those would need several patches, which are out of scope.
 
@@ -189,4 +198,4 @@ Zhao, Lowther and Shene, *A Tool for Teaching Curve Design* (Michigan Tech, NSF 
 
 ## 10. Still open
 
-- Nothing at the moment. (The course test models don't exist; we build our own Reference models instead, see §3.1. They are not built yet.)
+- Nothing at the moment. (The course test models don't exist, and the Reference models of §3.1 were dropped.)

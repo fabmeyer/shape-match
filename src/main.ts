@@ -28,6 +28,7 @@ import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
 import { findHint } from './hint.ts';
+import { GpuTimer, RollingMean } from './gpuTimer.ts';
 import surfaceCode from './shaders/surface.wgsl?raw';
 import pointsCode from './shaders/points.wgsl?raw';
 import stemsCode from './shaders/stems.wgsl?raw';
@@ -36,7 +37,7 @@ import gizmoCode from './shaders/gizmo.wgsl?raw';
 import curvesCode from './shaders/curves.wgsl?raw';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
-const { device, context, format, adapterName } = await initWebGPU(canvas);
+const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
 const previewCanvas = document.getElementById('targetPreview') as HTMLCanvasElement;
 const previewContext = (() => {
   const context = previewCanvas.getContext('webgpu');
@@ -664,6 +665,7 @@ async function copyDebugReport() {
       calibration: lastMeasurement?.calibration,
       lastMeasurement: lastMeasurement && { distance: lastMeasurement.distance, grade: lastMeasurement.grade },
       undoSteps: undoSteps.size,
+      performance: { timestamps, evaluateMs: evaluateTimer?.stat.mean, errorMs: grader.errorTimer?.stat.mean, frameMs: frameMs.mean },
       progress: loadProgress(browserStorage()),
     },
   });
@@ -1079,10 +1081,49 @@ showMath = mathPanel.open;
 updateMath();
 
 // ---------------------------------------------------------
+// Performance panel: GPU time per pass (timestamp queries), FPS, sample counts, adapter (plan §3.2, §6)
+// ---------------------------------------------------------
+
+const evaluateTimer = GpuTimer.create(device, 'evaluate pass');
+const frameMs = new RollingMean(60);
+let lastFrameAt: number | undefined;
+let perfShownAt = 0;
+const PERF_REFRESH_MS = 250;
+const perfPanel = document.getElementById('perfPanel') as HTMLDetailsElement;
+const perfCell = (id: string) => document.getElementById(id) as HTMLElement;
+debugLog.log('performance', { timestamps });
+
+function gpuTime(timer: GpuTimer | undefined): string {
+  if (!timer) return 'not available (no timestamp-query)';
+  const ms = timer.stat.mean;
+  return ms === undefined ? 'waiting for a pass…' : `${ms.toFixed(3)} ms`;
+}
+
+const grid = (resU: number, resV: number) => `${resU} × ${resV} = ${(resU * resV).toLocaleString('en')} samples`;
+
+function updatePerfPanel(now: number) {
+  if (!perfPanel.open || now - perfShownAt < PERF_REFRESH_MS) return;
+  perfShownAt = now;
+  perfCell('perfEvaluate').textContent = gpuTime(evaluateTimer);
+  perfCell('perfError').textContent = gpuTime(grader.errorTimer);
+  const ms = frameMs.mean;
+  perfCell('perfFps').textContent = ms ? `${(1000 / ms).toFixed(0)} (${ms.toFixed(1)} ms per frame)` : '…';
+  const { resU, resV } = learner!.grid;
+  perfCell('perfRenderGrid').textContent = `${grid(resU, resV)} per surface`;
+  const errorGrid = grader.errorGrid;
+  perfCell('perfErrorGrid').textContent = errorGrid ? grid(errorGrid.resU, errorGrid.resV) : '…';
+  perfCell('perfAdapter').textContent = adapterName;
+}
+perfPanel.addEventListener('toggle', () => { perfShownAt = 0; });
+
+// ---------------------------------------------------------
 // Frame loop
 // ---------------------------------------------------------
 
 function frame() {
+  const now = performance.now();
+  if (lastFrameAt !== undefined) frameMs.add(now - lastFrameAt);
+  lastFrameAt = now;
   const learnerGpu = learner!;
   const targetGpu = target!;
   const previewGpu = previewTarget!;
@@ -1121,11 +1162,12 @@ function frame() {
 
   // evaluate a surface again, but only if its control points changed
   if (learnerGpu.dirty || targetGpu.dirty || (showPreview && previewGpu.dirty)) {
-    const compute = encoder.beginComputePass();
+    const compute = encoder.beginComputePass({ label: 'evaluate pass', timestampWrites: evaluateTimer?.begin() });
     learnerGpu.tessellate(compute);
     targetGpu.tessellate(compute);
     if (showPreview) previewGpu.tessellate(compute);
     compute.end();
+    evaluateTimer?.resolve(encoder);
   }
 
   const pass = encoder.beginRenderPass({
@@ -1210,8 +1252,10 @@ function frame() {
     previewPass.end();
   }
   device.queue.submit([encoder.finish()]);
+  void evaluateTimer?.collect();
 
   grader.update();
+  updatePerfPanel(now);
 
   requestAnimationFrame(frame);
 }

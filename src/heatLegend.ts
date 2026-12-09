@@ -68,7 +68,7 @@ export class HeatLegend {
   private legendHeight = 130; // measured while shown; used to decide whether it fits above the tutorial box
   private info: HTMLButtonElement;
   private explain: HTMLElement;
-  onClose?: () => void; // the close button: main.ts switches the legend off in Display options
+  onClose?: () => void; // the close button: main.ts switches the legend off in the Show menu
 
   constructor(root: HTMLElement) {
     this.root = root;

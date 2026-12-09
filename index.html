@@ -34,6 +34,12 @@
     /* also while hovered: otherwise the hover style hides which button is pressed */
     #toolbar button[aria-pressed="true"], #toolbar button[aria-pressed="true"]:hover:not(:disabled) { background: #4a7bd0; color: #fff; }
 
+    /* view buttons: icons only; the name is in the button for screen readers and in the tooltip;
+       flipped views (Bottom, Back, Other side) turn the icon half round */
+    #view button { display: inline-flex; align-items: center; padding: 6px 8px; }
+    #view .view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #view .view-icon { width: 18px; height: 18px; flex: none; transition: transform 0.2s; }
+    #view button.flipped .view-icon { transform: rotate(180deg); }
     /* round icon button */
     #toolbar .icon-button {
       width: 34px; height: 34px; padding: 0; flex: none;
@@ -80,6 +86,55 @@
       box-shadow: 0 6px 16px #0008;
     }
     .toolbar-options .switch { padding: 6px; }
+    .toolbar-menu > summary { display: inline-flex; align-items: center; gap: 6px; }
+    .toolbar-menu .caret { width: 11px; height: 11px; }
+
+    /* side panel tabs */
+    .panel-tabs {
+      position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; margin: 8px 0 4px; padding: 4px;
+      background: #1e2027; border: 1px solid #2c303b; border-radius: 10px;
+    }
+    .panel-tabs button {
+      flex: 1; padding: 7px 6px; border: 0; border-radius: 7px; background: transparent; color: #a7adb8;
+      font: inherit; font-weight: 500; cursor: pointer;
+    }
+    .panel-tabs button:hover { color: #e6e8ec; }
+    .panel-tabs button[aria-selected="true"] { background: #2a2e38; color: #fff; font-weight: 600; }
+    .panel-tabs button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 1px; }
+    #panelExplore #learningTools > summary { display: none; } /* the tab is the heading */
+
+    /* context bar next to the selection; main.ts positions it every frame */
+    #contextBar {
+      position: fixed; z-index: 4; display: flex; align-items: center; gap: 8px;
+      padding: 5px 6px 5px 12px; border: 1px solid #4a4f5c; border-radius: 10px;
+      background: rgba(30, 32, 39, 0.96); box-shadow: 0 6px 18px #0009; color: #e6e8ec; font-size: 13px;
+    }
+    #contextBar[hidden], body.matching #contextBar { display: none; }
+    #ctxName { font-weight: 600; white-space: nowrap; }
+    .ctx-weight { display: inline-flex; align-items: center; gap: 6px; color: #c9ccd3; }
+    .ctx-weight[hidden] { display: none; }
+    .ctx-weight input {
+      width: 4.8em; padding: 3px 5px; background: #111318; color: inherit;
+      border: 1px solid #3a3f4b; border-radius: 6px; font: inherit;
+    }
+    #contextBar button {
+      padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: #c9ccd3; font: inherit; cursor: pointer;
+    }
+    #contextBar button:hover { background: #2a2e38; color: #fff; }
+    #contextBar button:focus-visible, .ctx-weight input:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 1px; }
+    #contextBar .ctx-close { font-size: 16px; line-height: 1; padding: 4px 8px; }
+
+    /* mouse help: bottom centre of the 3D view; hidden while the tutorial box sits there */
+    #mouseHelp {
+      position: fixed; bottom: 14px; left: calc((100vw - 330px) / 2); transform: translateX(-50%); z-index: 2;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: calc(100vw - 330px - 420px);
+      padding: 6px 14px; border: 1px solid #333844; border-radius: 999px; background: rgba(30, 32, 39, 0.88);
+      color: #c9ccd3; font-size: 12px; pointer-events: none;
+    }
+    #mouseHelp b { color: #fff; font-weight: 600; }
+    #mouseHelp span { white-space: nowrap; }
+    body:has(#tutorial:not([hidden])) #mouseHelp, body.matching #mouseHelp { display: none; }
+    @media (max-width: 900px) { #mouseHelp { display: none; } }
     #targetPreviewBox {
       position: fixed; right: 346px; bottom: 16px; z-index: 3; pointer-events: none;
       width: 150px; padding: 5px; border: 1px solid #59616f; border-radius: 8px;
@@ -236,10 +291,11 @@
       <button id="toBoard" title="Back to the Board with all Levels">Board</button>
     </div>
     <div id="view" class="group" role="group" aria-label="View">
-      <button data-view="perspective" aria-pressed="true" title="Free 3D view (drag on an empty spot to rotate)">Perspective</button>
-      <button data-view="top" aria-pressed="false" title="Straight from above, onto the xy-plane">Top</button>
-      <button data-view="front" aria-pressed="false" title="Straight from the front, onto the xz-plane">Front</button>
-      <button data-view="side" aria-pressed="false" title="Straight from the side, onto the yz-plane">Side</button>
+      <!-- each view shows a small cube with the face you look at filled (Perspective: all faces, lightly) -->
+      <button data-view="perspective" aria-pressed="true" title="Free 3D view (drag on an empty spot to rotate)"><svg class="view-icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 9 9 4h11l-5 5z" fill="currentColor" fill-opacity="0.2"/><path d="M15 9l5-5v11l-5 5z" fill="currentColor" fill-opacity="0.2"/><path d="M4 9h11v11H4z" fill="currentColor" fill-opacity="0.2"/></svg><span class="view-label">Perspective</span></button>
+      <button data-view="top" aria-pressed="false" title="Straight from above, onto the xy-plane"><svg class="view-icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 9 9 4h11l-5 5z" fill="currentColor" fill-opacity="0.85"/><path d="M15 9l5-5v11l-5 5z" fill="none"/><path d="M4 9h11v11H4z" fill="none"/></svg><span class="view-label">Top</span></button>
+      <button data-view="front" aria-pressed="false" title="Straight from the front, onto the xz-plane"><svg class="view-icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 9 9 4h11l-5 5z" fill="none"/><path d="M15 9l5-5v11l-5 5z" fill="none"/><path d="M4 9h11v11H4z" fill="currentColor" fill-opacity="0.85"/></svg><span class="view-label">Front</span></button>
+      <button data-view="side" aria-pressed="false" title="Straight from the side, onto the yz-plane"><svg class="view-icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 9 9 4h11l-5 5z" fill="none"/><path d="M15 9l5-5v11l-5 5z" fill="currentColor" fill-opacity="0.85"/><path d="M4 9h11v11H4z" fill="none"/></svg><span class="view-label">Side</span></button>
     </div>
     <button id="flipView" class="icon-button" aria-pressed="false" disabled
       title="Flip the view: look from the opposite side (Top ↔ Bottom, Front ↔ Back). Shows a surface hidden behind the other" aria-label="Flip the view">
@@ -267,10 +323,17 @@
         <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
       </svg>
     </button>
+    <button id="redo" class="icon-button" title="Redo what you undid (Ctrl+Y)" aria-label="Redo" disabled>
+      <!-- arrow turning forward to the right -->
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15 14 5-5-5-5"/>
+        <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>
+      </svg>
+    </button>
     <div class="group">
-      <button id="reset" title="Put all control points back to the start">Reset points</button>
-    </div>
-    <div class="group">
+      <details class="toolbar-menu">
+        <summary>Show <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="toolbar-options">
       <label class="switch" title="Your control points. Switch them off to judge the surface alone (picking points needs them)">
         <input id="togglePoints" type="checkbox" role="switch" checked>
         <span class="track"></span>
@@ -281,9 +344,6 @@
         <span class="track"></span>
         Heatmap
       </label>
-      <details class="toolbar-menu">
-        <summary>Display options</summary>
-        <div class="toolbar-options">
       <label class="switch" title="Dashed lines between neighbouring control points">
         <input id="togglePolygon" type="checkbox" role="switch" checked>
         <span class="track"></span>
@@ -330,6 +390,13 @@
   </div>
 
   <aside id="side">
+    <!-- three tabs (panelTabs.ts): Task is what a learner needs, Shape the editing tools, Explore the math views -->
+    <div id="panelTabs" class="panel-tabs" role="tablist" aria-label="Side panel">
+      <button type="button" role="tab" id="tabTask" data-tab="task" aria-controls="panelTask" aria-selected="true">Task</button>
+      <button type="button" role="tab" id="tabShape" data-tab="shape" aria-controls="panelShape" aria-selected="false">Shape</button>
+      <button type="button" role="tab" id="tabExplore" data-tab="explore" aria-controls="panelExplore" aria-selected="false">Explore</button>
+    </div>
+    <div id="panelTask" role="tabpanel" aria-labelledby="tabTask">
     <section id="taskPanel">
       <h2 id="taskTitle">Task</h2>
       <p id="taskText"></p>
@@ -352,7 +419,9 @@
       <p><button id="hint" class="panel-button" type="button">Hint</button></p>
       <p id="hintText" role="status" hidden></p>
     </section>
+    </div>
 
+    <div id="panelShape" role="tabpanel" aria-labelledby="tabShape" hidden>
     <section>
       <h2>Control points</h2>
       <p id="selectionInfo" class="muted"></p>
@@ -361,6 +430,7 @@
         <input id="weight" type="range" min="-2.303" max="1.609" step="0.001" value="0" disabled title="Exponential: log(w), from 0.1 to 5">
         <input id="weightNumber" type="number" min="0.1" max="5" step="0.001" value="1" disabled aria-label="Weight">
       </label>
+      <p><button id="reset" class="panel-button" type="button" title="Put all control points back to the start (Undo brings them back)">Reset points</button></p>
     </section>
 
     <section id="knotPanel" hidden>
@@ -380,9 +450,11 @@
         one more row or column of control points. Insert the same knot up to the degree for a sharp crease.</p>
       <p id="knotStatus" role="status" class="muted"></p>
     </section>
+    </div>
 
+    <div id="panelExplore" role="tabpanel" aria-labelledby="tabExplore" hidden>
     <section>
-      <details id="learningTools" class="section">
+      <details id="learningTools" class="section" open>
       <summary>Explore NURBS</summary>
     <section>
       <details id="paramPanel" class="section" open>
@@ -481,7 +553,8 @@
     </section>
       </details>
     </section>
-    <section>
+    <!-- Performance and Developer: only with ?debug in the address (main.ts) -->
+    <section id="perfSection" hidden>
       <details id="perfPanel" class="section">
         <summary>Performance</summary>
         <table class="perf-table">
@@ -498,7 +571,7 @@
       </details>
     </section>
 
-    <section>
+    <section id="devSection" hidden>
       <details id="devPanel" class="section">
         <summary>Developer</summary>
         <p id="distanceInfo" class="muted">Measuring…</p>
@@ -532,7 +605,24 @@
         </label>
       </details>
     </section>
+    </div>
   </aside>
+
+  <!-- context bar (main.ts): next to the selected control points, only while some are selected -->
+  <div id="contextBar" role="toolbar" aria-label="Selected control points" hidden>
+    <span id="ctxName"></span>
+    <label id="ctxWeightLabel" class="ctx-weight">w
+      <input id="ctxWeight" type="number" min="0.1" max="5" step="0.001" aria-label="Weight of the selected points">
+    </label>
+    <button id="ctxShape" type="button" title="Open the Shape tab: weights, knots, reset">More</button>
+    <button id="ctxClear" type="button" class="ctx-close" title="Clear the selection (Esc)" aria-label="Clear the selection">×</button>
+  </div>
+
+  <!-- what the mouse does: there are no modes (pointDrag.ts) -->
+  <div id="mouseHelp" aria-hidden="true">
+    <span><b>Drag</b> rotate</span><span><b>Right-drag</b> move</span><span><b>Scroll</b> zoom</span>
+    <span><b>Click</b> a point</span><span><b>Shift</b> several</span>
+  </div>
 
   <!-- heatmap legend (heatLegend.ts): the colours of the heatmap, shown while the heatmap is on -->
   <div id="heatLegend" role="note" aria-label="Heatmap legend" hidden>
@@ -540,7 +630,7 @@
       <span>Distance to the Target</span>
       <span class="heat-legend-buttons">
         <button type="button" class="heat-legend-info" title="How is the distance calculated?" aria-label="How the distance is calculated" aria-expanded="false" aria-controls="heatLegendExplain">i</button>
-        <button type="button" class="heat-legend-close" title="Hide the legend (Display options brings it back)" aria-label="Hide the heatmap legend">×</button>
+        <button type="button" class="heat-legend-close" title="Hide the legend (the Show menu brings it back)" aria-label="Hide the heatmap legend">×</button>
       </span>
     </div>
     <div id="heatLegendExplain" class="heat-legend-explain" role="dialog" aria-label="How the distance is calculated" hidden>

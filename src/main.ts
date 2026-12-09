@@ -29,6 +29,7 @@ import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
 import { HeatLegend } from './heatLegend.ts';
+import { PanelTabs } from './panelTabs.ts';
 import { findHint } from './hint.ts';
 import { GpuTimer, RollingMean } from './gpuTimer.ts';
 import surfaceCode from './shaders/surface.wgsl?raw';
@@ -355,7 +356,7 @@ let showHeatLegend = true;
 // the legend next to the 3D view explains the colours; it can be hidden (× or Display options)
 const heatLegend = new HeatLegend(document.getElementById('heatLegend') as HTMLElement);
 // lower left: it stays above the tutorial box and the account bar, never on top of them
-heatLegend.keepClear(['tutorial', 'accountBar'], document.getElementById('toolbar') as HTMLElement);
+heatLegend.keepClear(['tutorial', 'accountBar', 'mouseHelp'], document.getElementById('toolbar') as HTMLElement);
 const heatParams = new ArrayBuffer(16); // struct Heat: resU, resV (u32), cold, hot (f32, world units)
 const heatInts = new Uint32Array(heatParams);
 const heatFloats = new Float32Array(heatParams);
@@ -509,13 +510,57 @@ let hintVisible = false;
 let hintIndex: number | undefined;
 const hintText = document.getElementById('hintText') as HTMLElement;
 const overlayNotice = document.getElementById('overlayNotice') as HTMLElement;
+const panelTabs = new PanelTabs(document.getElementById('panelTabs') as HTMLElement);
 
 const undoSteps = new History();
 
 const undoButton = document.getElementById('undo') as HTMLButtonElement;
+const redoButton = document.getElementById('redo') as HTMLButtonElement;
+function updateHistoryButtons() {
+  undoButton.disabled = !undoSteps.canUndo;
+  redoButton.disabled = !undoSteps.canRedo;
+}
 const selectionInfo = document.getElementById('selectionInfo') as HTMLParagraphElement;
 const weightSlider = document.getElementById('weight') as HTMLInputElement;
 const weightNumber = document.getElementById('weightNumber') as HTMLInputElement;
+
+// ---------------------------------------------------------
+// Context bar: next to the selected control points (index.html #contextBar), placed every frame
+// ---------------------------------------------------------
+
+const contextBar = document.getElementById('contextBar') as HTMLElement;
+const ctxName = document.getElementById('ctxName') as HTMLElement;
+const ctxWeight = document.getElementById('ctxWeight') as HTMLInputElement;
+const ctxWeightLabel = document.getElementById('ctxWeightLabel') as HTMLElement;
+document.getElementById('ctxClear')!.addEventListener('click', () => dragger.clear());
+document.getElementById('ctxShape')!.addEventListener('click', () => panelTabs.show('shape'));
+
+// what the bar says and offers; called whenever the selection or the Level changes (updateWeightPanel)
+function updateContextBar(selected: number[]) {
+  if (selected.length === 0) return;
+  if (selected.length === 1) {
+    const k = selected[0];
+    ctxName.textContent = `P(${k % net.countU}, ${Math.floor(k / net.countU)})`;
+  } else {
+    ctxName.textContent = `${selected.length} points`;
+  }
+  ctxWeightLabel.hidden = !task.tools.weights;
+}
+
+// where the bar goes: above and to the right of the selection's centre, kept inside the 3D view
+const CONTEXT_OFFSET = { x: 24, y: -56 };
+function placeContextBar() {
+  const anchor = visibleSelection().size > 0 ? dragger.screenCentre() : null;
+  const show = anchor !== null && !matchShow;
+  if (contextBar.hidden === show) contextBar.hidden = !show;
+  if (!anchor || !show) return;
+  const view = canvas.getBoundingClientRect();
+  const w = contextBar.offsetWidth, h = contextBar.offsetHeight;
+  const x = Math.min(Math.max(anchor[0] + CONTEXT_OFFSET.x, view.left + 8), view.right - w - 8);
+  const y = Math.min(Math.max(anchor[1] + CONTEXT_OFFSET.y, view.top + 64), view.bottom - h - 8);
+  contextBar.style.left = `${Math.round(x)}px`;
+  contextBar.style.top = `${Math.round(y)}px`;
+}
 const paramPanel = document.getElementById('paramPanel') as HTMLDetailsElement;
 const mathPanel = document.getElementById('mathPanel') as HTMLDetailsElement;
 const mathValues = document.getElementById('mathValues') as HTMLElement;
@@ -556,7 +601,7 @@ function visibleSelection(): Set<number> {
 function beginEdit(kind: string, data?: Record<string, unknown>) {
   debugLog.log('edit', { kind, ...data });
   undoSteps.push(net);
-  undoButton.disabled = false;
+  updateHistoryButtons(); // a new change: nothing left to redo
 }
 
 // call after every change of the control points
@@ -578,7 +623,7 @@ function selectionChanged() {
 let surfaceEval = evaluate(net, paramView.u, paramView.v);
 function updateMath() {
   surfaceEval = evaluate(net, paramView.u, paramView.v);
-  if (partitionPanel.open) {
+  if (partitionPanel.open && exploreVisible()) {
     partitionU.t = paramView.u;
     partitionV.t = paramView.v;
     partitionU.draw();
@@ -587,7 +632,7 @@ function updateMath() {
   markerData.set([...surfaceEval.point, 1]);
   device.queue.writeBuffer(markerBuffer, 0, markerData);
   uploadFlags();
-  if (showMath) updateMathPanel(mathValues, net, surfaceEval);
+  if (showMath && exploreVisible()) updateMathPanel(mathValues, net, surfaceEval);
   if (showWalkers) uploadWalkers();
 }
 
@@ -642,17 +687,29 @@ function updateOverlayNotice() {
   overlayNotice.textContent = waiting ? 'Waiting for the Best fit…' : '';
 }
 
-function undo() {
-  const previous = undoSteps.pop();
-  if (!previous) return;
-  debugLog.log('edit', { kind: 'undo' });
-  if (sameLayout(previous, net)) {
-    net.points.set(previous.points);
-    undoButton.disabled = undoSteps.size === 0;
+// undo and redo both replace the net by a stored one (history.ts)
+function restore(stored: ControlNet) {
+  if (sameLayout(stored, net)) {
+    net.points.set(stored.points);
+    updateHistoryButtons();
     pointsChanged();
   } else {
-    setLearner(previous, true); // undoing a knot insertion: the old Layout comes back
+    setLearner(stored, true); // across a knot insertion: the other Layout comes back
   }
+}
+
+function undo() {
+  const previous = undoSteps.undo(net);
+  if (!previous) return;
+  debugLog.log('edit', { kind: 'undo' });
+  restore(previous);
+}
+
+function redo() {
+  const next = undoSteps.redo(net);
+  if (!next) return;
+  debugLog.log('edit', { kind: 'redo' });
+  restore(next);
 }
 
 // back to the starting Learner surface of the Task
@@ -718,6 +775,7 @@ document.getElementById('snapSolution')!.addEventListener('click', () => {
 });
 
 undoButton.addEventListener('click', undo);
+redoButton.addEventListener('click', redo);
 document.getElementById('reset')!.addEventListener('click', resetPoints);
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement && e.target.type === 'number'; // Ctrl+Z undoes typing there
@@ -725,6 +783,12 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
     e.preventDefault();
     undo();
+  }
+  // Ctrl+Y, or Ctrl+Shift+Z as on a Mac
+  const redoKey = e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z');
+  if ((e.ctrlKey || e.metaKey) && redoKey && !typing) {
+    e.preventDefault();
+    redo();
   }
   if (e.key === 'Escape') dragger.clear();
 });
@@ -751,6 +815,7 @@ function updateWeightPanel() {
     weightNumber.value = '';
     return;
   }
+  updateContextBar(selected);
   const weights = selected.map((k) => getWeight(net, k));
   if (selected.length === 1) {
     const k = selected[0];
@@ -762,6 +827,7 @@ function updateWeightPanel() {
   }
   weightSlider.value = sliderValue(weights[0]);
   if (document.activeElement !== weightNumber) weightNumber.value = weights[0].toFixed(3); // don't overwrite while typing
+  if (document.activeElement !== ctxWeight) ctxWeight.value = weights[0].toFixed(3);
 }
 
 // one drag of the slider (or one edit of the number) is one undo step
@@ -779,7 +845,8 @@ function setWeights(value: number) {
 
 weightSlider.addEventListener('input', () => setWeights(Math.exp(Number(weightSlider.value))));
 weightNumber.addEventListener('input', () => setWeights(Number(weightNumber.value)));
-for (const input of [weightSlider, weightNumber]) {
+ctxWeight.addEventListener('input', () => setWeights(Number(ctxWeight.value)));
+for (const input of [weightSlider, weightNumber, ctxWeight]) {
   input.addEventListener('change', () => {
     weightEditing = false;
     updateWeightPanel();
@@ -889,7 +956,7 @@ function setLearner(next: ControlNet, keepHistory = false) {
 
   // a new Level: the old undo steps belong to another Level; the selection always belongs to the old Layout
   if (!keepHistory) undoSteps.clear();
-  undoButton.disabled = undoSteps.size === 0;
+  updateHistoryButtons();
   dragger.net = net;
   dragger.selected.clear();
   paramView.net = net;
@@ -961,6 +1028,7 @@ const game = new Game(tasks, {
       pointsSwitch.checked = true;
       pointsSwitch.dispatchEvent(new Event('change'));
     }
+    panelTabs.show('task'); // the tutorial talks about the Match and Hand in
     tutorial.start();
   },
   dismissTutorial: () => tutorial.dismiss(),
@@ -1013,7 +1081,10 @@ function showView(view: ViewName) {
   viewButtons.forEach((b) => {
     const name = b.dataset.view as ViewName;
     b.setAttribute('aria-pressed', String(name === view));
-    if (name !== 'perspective') b.textContent = VIEW_LABELS[name][name === view && camera.flipped ? 1 : 0];
+    if (name === 'perspective') return;
+    const flipped = name === view && camera.flipped;
+    b.querySelector('.view-label')!.textContent = VIEW_LABELS[name][flipped ? 1 : 0]; // the icon stays
+    b.classList.toggle('flipped', flipped); // turned half round: seen from the other side
   });
   flipButton.disabled = view === 'perspective';
   flipButton.setAttribute('aria-pressed', String(camera.flipped));
@@ -1093,6 +1164,19 @@ document.getElementById('hint')!.addEventListener('click', () => {
   }
   updateHint();
 });
+// the side panel's tabs (panelTabs.ts); the Explore views redraw when they become visible
+function exploreVisible(): boolean {
+  return panelTabs.active === 'explore';
+}
+panelTabs.onShow = (tab) => {
+  if (tab !== 'explore') return;
+  paramView.draw(); // the canvases had no size while the tab was hidden
+  updateMath();
+};
+// Performance and Developer are for the team: only with ?debug in the address
+const debugMode = new URLSearchParams(location.search).has('debug');
+document.getElementById('perfSection')!.hidden = !debugMode;
+document.getElementById('devSection')!.hidden = !debugMode;
 document.getElementById('learningTools')!.addEventListener('toggle', () => {
   paramView.draw();
   updateMath();
@@ -1152,6 +1236,7 @@ perfPanel.addEventListener('toggle', () => { perfShownAt = 0; });
 // ---------------------------------------------------------
 
 function frame() {
+  placeContextBar();
   const now = performance.now();
   if (lastFrameAt !== undefined) frameMs.add(now - lastFrameAt);
   lastFrameAt = now;

@@ -80,6 +80,16 @@ export class PointDragger {
     return e.shiftKey || this.pickAxis(e) >= 0 || this.pickPoint(e) >= 0;
   }
 
+  // the centre of the selection in client pixels (for the context bar), or null if nothing is selected,
+  // the dragger is off or the centre is behind the camera
+  screenCentre(): [number, number] | null {
+    if (!this.enabled || this.selected.size === 0) return null;
+    const s = this.toScreen(this.centre());
+    if (!s) return null;
+    const r = this.canvas.getBoundingClientRect();
+    return [s[0] + r.left, s[1] + r.top];
+  }
+
   clear(): void {
     if (this.selected.size === 0) return;
     this.selected.clear();

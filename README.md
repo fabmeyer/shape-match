@@ -15,11 +15,15 @@ development, `?task=house` opens a Level directly on the Workbench, past the loc
 
 On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
 edits or replayed from the Title screen; completion or skipping is remembered in the browser.
-On the Workbench, **Display options → Tessellation** shows the triangles used to draw both
+On the Workbench, **Show → Tessellation** shows the triangles used to draw both
 surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
 Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**
 button suggests an editable point direction or weight change without reducing Stars.
-**Explore NURBS** contains the parameter, partition and formula views.
+The side panel has three tabs: **Task** (Match, Hand in, Hint), **Shape** (selected points, weights, knots,
+Reset points) and **Explore** (the parameter, partition and formula views). While control points are selected, a
+context bar next to them shows their name and weight. There are no editing modes: drag on empty space to rotate,
+right-drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
+several, drag an arrow to move the selection. Undo: Ctrl+Z, Redo: Ctrl+Y.
 On the shape-library Levels, **Knots** inserts a knot in u or v at the pink dot's value (Boehm's
 algorithm): the shape stays the same and the net gets one more row or column of control points;
 inserting a knot up to the degree makes a crease. Undo and Reset bring the old Layout back. The car
@@ -55,7 +59,7 @@ settings retains the anonymous local game.
 
 ### Performance panel
 
-The **Performance** section of the side panel shows the GPU time of the evaluate pass (the surfaces on the
+With `?debug` in the address, the **Performance** section in the Explore tab shows the GPU time of the evaluate pass (the surfaces on the
 render grid, only when a net changes) and of the error pass (the Shape distance), the FPS, the sample counts of
 both grids and the adapter name. The times come from timestamp queries (the optional `timestamp-query`
 feature); without it the panel says "not available". Chrome rounds timestamps to 0.1 ms unless started with
@@ -63,8 +67,8 @@ feature); without it the panel says "not available". Chrome rounds timestamps to
 
 ### Debug report
 
-Something looks wrong, or you shaped a surface someone else should use? Open the **Developer**
-section at the bottom of the side panel and click **Copy debug report**. It copies one JSON block
+Something looks wrong, or you shaped a surface someone else should use? Add `?debug` to the
+address, open the **Developer** section at the bottom of the Explore tab and click **Copy debug report**. It copies one JSON block
 to paste into an issue or a chat:
 - the app version (git commit), the browser and the GPU
 - the Level and your surface as exact data (the same form a Target is written in)

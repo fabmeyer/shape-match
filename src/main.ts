@@ -28,6 +28,7 @@ import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
+import { HeatLegend } from './heatLegend.ts';
 import { findHint } from './hint.ts';
 import { GpuTimer, RollingMean } from './gpuTimer.ts';
 import surfaceCode from './shaders/surface.wgsl?raw';
@@ -331,6 +332,7 @@ let lastMeasurement: Measurement | undefined;
 grader.onMeasured = (m) => {
   if (m.grade && m.starMarks) taskPanel.show(m.grade, m.starMarks);
   setHeatScale(m.heat);
+  heatLegend.setScale(m.heat, m.distance.diagonal);
   showMeasurement(m);
   // a drag measures many times: the log gets an entry when the Stars change, the report the last one
   if (m.grade && m.grade.stars !== lastMeasurement?.grade?.stars) {
@@ -349,6 +351,11 @@ const round = (x: number, digits = 3) => Number(x.toFixed(digits));
 // ---------------------------------------------------------
 
 let showHeatmap = true;
+let showHeatLegend = true;
+// the legend next to the 3D view explains the colours; it can be hidden (× or Display options)
+const heatLegend = new HeatLegend(document.getElementById('heatLegend') as HTMLElement);
+// lower left: it stays above the tutorial box and the account bar, never on top of them
+heatLegend.keepClear(['tutorial', 'accountBar'], document.getElementById('toolbar') as HTMLElement);
 const heatParams = new ArrayBuffer(16); // struct Heat: resU, resV (u32), cold, hot (f32, world units)
 const heatInts = new Uint32Array(heatParams);
 const heatFloats = new Float32Array(heatParams);
@@ -675,7 +682,7 @@ async function copyDebugReport() {
     state: {
       mode,
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
-      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showTessellation, showOverlay, showPreview },
+      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview },
       grader: grader.metric,
       lineUp: grader.align,
       errorGrid: grader.resolution,
@@ -1049,7 +1056,20 @@ polygonSwitch.addEventListener('change', () => { showPolygon = polygonSwitch.che
 const solutionSwitch = document.getElementById('toggleSolution') as HTMLInputElement;
 solutionSwitch.addEventListener('change', () => { showSolution = solutionSwitch.checked; });
 const heatmapSwitch = document.getElementById('toggleHeatmap') as HTMLInputElement;
-heatmapSwitch.addEventListener('change', () => { showHeatmap = heatmapSwitch.checked; });
+heatmapSwitch.addEventListener('change', () => {
+  showHeatmap = heatmapSwitch.checked;
+  heatLegend.heatmap = showHeatmap; // no colours, no legend
+});
+const heatLegendSwitch = document.getElementById('toggleHeatLegend') as HTMLInputElement;
+heatLegendSwitch.checked = true;
+heatLegendSwitch.addEventListener('change', () => {
+  showHeatLegend = heatLegendSwitch.checked;
+  heatLegend.enabled = showHeatLegend;
+});
+heatLegend.onClose = () => {
+  heatLegendSwitch.checked = false;
+  heatLegendSwitch.dispatchEvent(new Event('change'));
+};
 const markerSwitch = document.getElementById('toggleMarker') as HTMLInputElement;
 markerSwitch.addEventListener('change', () => {
   showMarker = markerSwitch.checked;

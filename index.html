@@ -87,6 +87,50 @@
     #targetPreview { display: block; width: 100%; aspect-ratio: 1; }
     body.matching #targetPreviewBox { visibility: hidden; }
 
+    /* heatmap legend (heatLegend.ts): lower left of the 3D view. heatLegend.ts lifts it above the tutorial box
+       and the account bar while they are shown (--legend-bottom), and hides it if there is no room (.crowded) */
+    #heatLegend {
+      position: fixed; left: 16px; bottom: var(--legend-bottom, 16px); z-index: 3; width: 170px; box-sizing: border-box;
+      padding: 6px 8px 8px; border: 1px solid #59616f; border-radius: 8px;
+      background: rgba(22, 24, 29, 0.92); color: #e6e8ec; font-size: 11px;
+    }
+    body.matching #heatLegend { visibility: hidden; }
+    #heatLegend.crowded { display: none; }
+    #heatLegend[hidden] { display: none; }
+    .heat-legend-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 6px; font-weight: 600; }
+    .heat-legend-buttons { display: flex; gap: 2px; flex: none; }
+    .heat-legend-close, .heat-legend-info {
+      flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+      background: transparent; color: #9aa0aa; font-size: 14px; line-height: 18px; cursor: pointer;
+    }
+    .heat-legend-info { border: 1px solid #6b7280; width: 16px; height: 16px; font: italic 700 11px/14px Georgia, serif; }
+    .heat-legend-close:hover, .heat-legend-info:hover, .heat-legend-info[aria-expanded="true"] { background: #2a2e38; color: #fff; }
+    .heat-legend-info[aria-expanded="true"] { border-color: #8ab4f8; }
+    .heat-legend-close:focus-visible, .heat-legend-info:focus-visible { outline: 2px solid #8ab4f8; }
+    /* the explanation opens to the right of the legend, so the legend keeps its size; its bottom is the
+       legend's bottom, so it never reaches down into the tutorial box below */
+    .heat-legend-explain {
+      position: absolute; left: calc(100% + 8px); bottom: 0; width: 270px; box-sizing: border-box;
+      padding: 10px 12px; border: 1px solid #59616f; border-radius: 8px;
+      background: rgba(22, 24, 29, 0.97); color: #e6e8ec; font-size: 12px; line-height: 1.4;
+      box-shadow: 0 6px 16px #0008; max-height: var(--legend-room, calc(100vh - 140px)); overflow-y: auto;
+    }
+    .heat-legend-explain[hidden] { display: none; }
+    .heat-legend-explain h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; }
+    .heat-legend-explain ol { margin: 0 0 6px; padding-left: 18px; }
+    .heat-legend-explain li { margin-bottom: 4px; }
+    .heat-legend-explain p { margin: 0; color: #c9ccd3; }
+    .heat-legend-fits { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .heat-legend-swatch { flex: none; width: 14px; height: 10px; border-radius: 2px; }
+    .heat-legend-bar { height: 10px; border-radius: 2px; }
+    .heat-legend-marks { position: relative; height: 14px; margin-top: 2px; color: #c9ccd3; white-space: nowrap; }
+    .heat-legend-marks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; }
+    .heat-legend-marks span.last { transform: translateX(-100%); }
+    .heat-legend-marks span::before { content: ""; position: absolute; left: 50%; top: -4px; width: 1px; height: 4px; background: #c9ccd3; }
+    .heat-legend-marks span.last::before { left: auto; right: 0; }
+    .heat-legend-limits { color: #c9ccd3; }
+    .heat-legend-note { margin-top: 3px; color: #9aa0aa; font-size: 10px; }
+
     #side {
       width: 330px; flex: none; box-sizing: border-box; padding: 4px 16px 16px;
       background: #16181d; border-left: 1px solid #333844; overflow-y: auto;
@@ -278,6 +322,11 @@
         <input id="toggleTargetPreview" type="checkbox" role="switch" checked>
         <span class="track"></span>
         Target preview
+      </label>
+      <label class="switch" title="Explain the heatmap colours next to the 3D view">
+        <input id="toggleHeatLegend" type="checkbox" role="switch" checked>
+        <span class="track"></span>
+        Heatmap legend
       </label>
         </div>
       </details>
@@ -488,6 +537,31 @@
       </details>
     </section>
   </aside>
+
+  <!-- heatmap legend (heatLegend.ts): the colours of the heatmap, shown while the heatmap is on -->
+  <div id="heatLegend" role="note" aria-label="Heatmap legend" hidden>
+    <div class="heat-legend-head">
+      <span>Distance to the Target</span>
+      <span class="heat-legend-buttons">
+        <button type="button" class="heat-legend-info" title="How is the distance calculated?" aria-label="How the distance is calculated" aria-expanded="false" aria-controls="heatLegendExplain">i</button>
+        <button type="button" class="heat-legend-close" title="Hide the legend (Display options brings it back)" aria-label="Hide the heatmap legend">×</button>
+      </span>
+    </div>
+    <div id="heatLegendExplain" class="heat-legend-explain" role="dialog" aria-label="How the distance is calculated" hidden>
+      <h3>How the distance is calculated</h3>
+      <ol>
+        <li><b>Lined up first.</b> Your surface is turned and moved onto the Target (the Best fit). Where it stands and how it is turned don't count; its size does.</li>
+        <li><b>Both ways.</b> Every point of your surface gets its distance to the nearest point on the Target, and every point of the Target its distance to your surface. So a missing part counts too.</li>
+        <li><b>One number.</b> The average gap (root mean square), each point weighted by the area it stands for, in % of the Target's size (the diagonal of its bounding box). The Match and the Stars come from this number.</li>
+      </ol>
+      <p>The colours show the gap at each spot of your surface. Because the Stars use the average, a small spot can still be off with three Stars.</p>
+    </div>
+    <div class="heat-legend-fits"><span class="heat-legend-swatch"></span><span>fits: <span class="heat-legend-fits-text"></span></span></div>
+    <div class="heat-legend-bar" aria-hidden="true"></div>
+    <div class="heat-legend-marks"></div>
+    <div class="heat-legend-limits"></div>
+    <div class="heat-legend-note">yellow to red: further off. In % of the Target's size</div>
+  </div>
 
   <div id="targetPreviewBox" aria-label="Target preview">
     <canvas id="targetPreview" aria-label="3D Target preview"></canvas>

@@ -22,7 +22,7 @@ export interface Measurement {
   grade?: Grade;     // missing while the Level is still calibrating
   calibration?: Calibration;
   starMarks?: [number, number]; // Match where 1★ and 2★ begin
-  heat?: { cold: number; hot: number }; // heatmap scale in world units: within τ is cold, the 1★ limit is hot
+  heat?: { cold: number; twoStar: number; hot: number }; // heatmap scale in world units: within τ is cold, the 1★ limit is hot (twoStar: for the legend)
   ms: number;        // round trip to the GPU and back
 }
 
@@ -158,6 +158,7 @@ export class Grader {
       starMarks: calibration && starMarks(calibration, this.config),
       heat: calibration && {
         cold: calibration.tolerance * distance.diagonal,
+        twoStar: this.config.star2Factor * calibration.tolerance * distance.diagonal,
         hot: this.config.star1Factor * calibration.tolerance * distance.diagonal,
       },
       ms: performance.now() - start,

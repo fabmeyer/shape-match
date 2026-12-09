@@ -62,24 +62,39 @@ describe('random attempt calibration', () => {
   }, 30000);
 
   it.each(allTasks().filter((task) => task.randomStart))('$id produces an unsolved start on its actual grader', async (task) => {
-    let measured: Awaited<ReturnType<typeof measureLevel>> | undefined;
-    let baselineRms: number | undefined;
     const metric = task.metric ?? DEFAULT_METRIC;
-    const start = await prepareAttempt(task, 123456, async (candidate) => {
-      measured = await measureLevel(device, createTessellatePipeline(device), task.target, candidate,
-        METRIC_RES[metric], metric, true);
-      baselineRms ??= measured.start.rms;
-      return measured;
-    });
-    expect(measured).toBeDefined();
-    const calibration = calibrate(measured!.noise, measured!.start, gradingConfig(task.grading));
-    const result = grade(measured!.start, calibration, gradingConfig(task.grading));
-    expect(result.passed).toBe(false);
-    expect(result.match).toBe(0);
-    expect(result.rms).toBeGreaterThanOrEqual(baselineRms! * 0.8);
-    expect(result.rms).toBeLessThanOrEqual(baselineRms! * 1.2);
-    expect(start.startSeed).toBe(123456);
-  }, 30000);
+    const sizes: number[][] = [];
+    const seeds = task.id === 'tent' || task.id === 'leaf'
+      ? [0, 1, 2, 3, 4, 5, 6, 7, 123456] : [0, 1, 123456];
+    for (const seed of seeds) {
+      let measured: Awaited<ReturnType<typeof measureLevel>> | undefined;
+      let baselineRms: number | undefined;
+      const start = await prepareAttempt(task, seed, async (candidate) => {
+        measured = await measureLevel(device, createTessellatePipeline(device), task.target, candidate,
+          METRIC_RES[metric], metric, true);
+        baselineRms ??= measured.start.rms;
+        return measured;
+      });
+      expect(measured).toBeDefined();
+      const calibration = calibrate(measured!.noise, measured!.start, gradingConfig(task.grading));
+      const result = grade(measured!.start, calibration, gradingConfig(task.grading));
+      expect(result.passed).toBe(false);
+      expect(result.match).toBe(0);
+      expect(result.rms).toBeGreaterThanOrEqual(baselineRms! * 0.8);
+      expect(result.rms).toBeLessThanOrEqual(baselineRms! * 1.2);
+      expect(start.startSeed).toBe(seed);
+      if (task.id === 'tent') {
+        const points = Array.from({ length: start.start.countU * start.start.countV }, (_, k) => getPoint(start.start, k));
+        sizes.push([0, 2].map((axis) => Math.max(...points.map((p) => p[axis])) - Math.min(...points.map((p) => p[axis]))));
+      }
+    }
+    if (task.id === 'tent') {
+      for (const [axis, minimum] of [[0, 0.4], [1, 0.15]]) {
+        const values = sizes.map((size) => size[axis]);
+        expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(minimum);
+      }
+    }
+  }, 90000);
 });
 
 // relative for normal values, absolute near 0 (a flat surface has a Noise floor of exactly 0 on the CPU, f32 noise on the GPU)

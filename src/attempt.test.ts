@@ -32,6 +32,20 @@ describe('random starting surfaces', () => {
     }
   });
 
+  it('produces visibly different Tent widths and heights across seeds', async () => {
+    const tent = shapes.find((task) => task.id === 'tent')!;
+    const dimensions: number[][] = [];
+    for (let seed = 0; seed < 20; seed++) {
+      const { start } = await prepareAttempt(tent, seed, async () => unsolved);
+      const points = Array.from({ length: start.countU * start.countV }, (_, k) => getPoint(start, k));
+      dimensions.push([0, 1, 2].map((axis) => Math.max(...points.map((p) => p[axis])) - Math.min(...points.map((p) => p[axis]))));
+    }
+    for (const axis of [0, 2]) {
+      const sizes = dimensions.map((size) => size[axis]);
+      expect(Math.max(...sizes) - Math.min(...sizes)).toBeGreaterThan(0.35);
+    }
+  });
+
   it.each(shapes.filter((task) => task.roundStart))('$id keeps its rings round across seeded starts', async (task) => {
     const attempt = await prepareAttempt(task, 123, async () => unsolved);
     const { countU, countV } = attempt.start;
@@ -66,8 +80,8 @@ describe('random starting surfaces', () => {
         }
       }
     }
-    for (const bound of [0.85, 1.15]) {
-      for (const scale of [0.9, 1.1]) {
+    for (const bound of [0.7, 1.1]) {
+      for (const scale of [0.85, 1.2]) {
         const extreme = randomStart(task, [bound, bound, bound], [scale, scale, scale]);
         for (let k = 0; k < count; k++) {
           expect(Math.max(...getPoint(extreme, k).map(Math.abs))).toBeLessThan(POINT_LIMIT);
@@ -90,6 +104,23 @@ describe('random starting surfaces', () => {
     await expect(prepareAttempt(shapes[0], 42, async () => ({
       ...unsolved, start: { rms: NaN, hausdorff: 0 },
     }))).rejects.toThrow('could not be measured');
+  });
+
+  it('narrows the randomization toward the designed start after repeated rejections', async () => {
+    const tent = shapes.find((task) => task.id === 'tent')!;
+    const candidates: typeof tent.start[] = [];
+    await prepareAttempt(tent, 123, async (candidate) => {
+      candidates.push(candidate);
+      return candidates.length <= 5 ? (candidates.length === 1 ? unsolved : solved) : unsolved;
+    });
+    const broad = candidates[1];
+    const retry = candidates[5];
+    const distanceFromBaseline = (net: typeof tent.start) => Math.max(...Array.from(
+      { length: net.countU * net.countV }, (_, k) => Math.hypot(...getPoint(net, k).map(
+        (value, axis) => value - getPoint(tent.start, k)[axis],
+      )),
+    ));
+    expect(distanceFromBaseline(retry)).toBeLessThan(distanceFromBaseline(broad));
   });
 
   it('rejects candidates that differ too much from the baseline difficulty', async () => {

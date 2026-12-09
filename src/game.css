@@ -178,18 +178,10 @@
   border: 3px solid var(--party-ink);
 }
 
-.confetti { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
-.confetti i {
-  position: absolute; top: -20px; height: 14px; border-radius: 2px; border: 1.5px solid rgba(42, 23, 79, 0.5);
-  animation: fall linear infinite;
-}
-@keyframes fall {
-  from { transform: translateY(0) rotate(0); }
-  to { transform: translateY(110vh) rotate(calc(var(--spin) * 720deg)); }
-}
+.confetti-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .burst, .confetti, #titleScreen .party-button, .result-banner, .sticker { animation: none !important; }
+  .burst, .confetti-canvas, #titleScreen .party-button, .result-banner, .sticker { animation: none !important; }
   .result-card, .result-star { animation-duration: 0.01s !important; animation-delay: 0s !important; }
 }
 

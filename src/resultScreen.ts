@@ -12,11 +12,10 @@ export interface ResultActions {
   onNext: () => void;      // next Level's Order, or the Board after the last Level
   onStay: () => void;      // back to the Workbench
   onBoard: () => void;
+  startConfetti?: (root: HTMLElement) => () => void;
 }
 
 const STAR_PATH = 'M50 4 L62 36 L96 38 L69 59 L79 93 L50 73 L21 93 L31 59 L4 38 L38 36 Z';
-const CONFETTI_COLORS = ['#ffd23f', '#ff4f9a', '#2f8cff', '#2ecc71', '#ff8a1f', '#a66bff'];
-const CONFETTI_PIECES = 90;
 const INTRO_MS = 1600;      // banner, Stars and count-up before the countdown starts
 const COUNT_UP_MS = 1100;
 
@@ -36,21 +35,6 @@ function star(earned: boolean, k: number): HTMLElement {
   return wrap;
 }
 
-function confetti(): HTMLElement {
-  const box = el('div', 'confetti');
-  for (let k = 0; k < CONFETTI_PIECES; k++) {
-    const piece = el('i', '');
-    piece.style.left = `${Math.random() * 100}%`;
-    piece.style.background = CONFETTI_COLORS[k % CONFETTI_COLORS.length];
-    piece.style.animationDelay = `${Math.random() * 1.2}s`;
-    piece.style.animationDuration = `${2.4 + Math.random() * 2}s`;
-    piece.style.setProperty('--spin', `${Math.random() < 0.5 ? -1 : 1}`);
-    piece.style.width = `${6 + Math.random() * 8}px`;
-    box.append(piece);
-  }
-  return box;
-}
-
 function button(label: string, color: string, onClick: () => void): HTMLButtonElement {
   const b = el('button', `party-button ${color}`, label);
   b.addEventListener('click', onClick);
@@ -61,9 +45,11 @@ function button(label: string, color: string, onClick: () => void): HTMLButtonEl
 export function showResult(root: HTMLElement, r: HandInResult, levelTitle: string, actions: ResultActions): () => void {
   const timers: number[] = [];
   let frame = 0;
+  let stopConfetti = () => {};
   const stop = () => {
     timers.forEach(clearTimeout);
     cancelAnimationFrame(frame);
+    stopConfetti();
   };
 
   root.className = `screen result-screen ${r.passed ? 'passed' : 'not-passed'}`;
@@ -108,7 +94,10 @@ export function showResult(root: HTMLElement, r: HandInResult, levelTitle: strin
   buttons.append(button('Board', 'purple small', () => { stop(); actions.onBoard(); }));
   card.append(buttons);
 
-  root.replaceChildren(el('div', 'burst'), ...(r.passed ? [confetti()] : []), card);
+  root.replaceChildren(el('div', 'burst'), card);
+  if (r.passed) {
+    stopConfetti = actions.startConfetti?.(root) ?? stopConfetti;
+  }
 
   // the Match counts up from 0
   if (reducedMotion()) {

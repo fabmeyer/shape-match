@@ -23,6 +23,7 @@ export interface GameHost {
   startTutorial(): void;
   dismissTutorial(): void;
   prepareAttempt(task: Task, seed?: number): Promise<Task>;
+  start3DConfetti?(root: HTMLElement): () => void;
 }
 
 type ScreenName = 'title' | 'board' | 'order' | 'result';
@@ -183,6 +184,7 @@ export class Game {
       onNext: () => (next ? this.showOrder(next) : this.showBoard()),
       onStay: () => this.show(null), // back to the Workbench, the surface as it was
       onBoard: () => this.showBoard(),
+      startConfetti: this.host.start3DConfetti,
     });
   }
 }

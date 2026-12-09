@@ -36,6 +36,7 @@ import stemsCode from './shaders/stems.wgsl?raw';
 import polygonCode from './shaders/polygon.wgsl?raw';
 import gizmoCode from './shaders/gizmo.wgsl?raw';
 import curvesCode from './shaders/curves.wgsl?raw';
+import { start3DConfetti } from './confetti.ts';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
@@ -944,6 +945,7 @@ const game = new Game(tasks, {
     tutorial.start();
   },
   dismissTutorial: () => tutorial.dismiss(),
+  start3DConfetti: (root) => start3DConfetti(root, device, format),
 }, storage);
 accountSession?.subscribe(() => {
   game.reloadProgress();

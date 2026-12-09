@@ -119,12 +119,17 @@ _Avoid_: Trophy room, inventory
 **Game profile**:
 The player's nickname, per-Level Best and tutorial state stored by Shape Match.
 Solved Levels and Board unlocking follow from Best. Deleting it removes leaderboard
-participation; it is separate from the Login identity.
+participation; it is separate from the Login identity until the player deletes
+their whole account.
 
 **Login identity**:
-The email-based account managed by Microsoft Entra External ID. It proves who may
-access a Game profile. Removing it requires an administrator request; deleting a
-Game profile does not delete the Login identity.
+The app-managed account identified by a normalized email address. A one-time code
+sent to that address proves access. It does not expose the email on the Leaderboard.
+Deleting the whole account removes the Login identity, sessions and Game profile.
+
+**Email code**:
+A single-use six-digit code sent to the Login identity's email address. It expires
+after ten minutes and permits at most five guesses.
 
 **Leaderboard**:
 The signed-in-only ranking by total Best Stars. Equal totals share a competition

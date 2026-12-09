@@ -1,6 +1,6 @@
 import { TableClient, type TableEntityResult } from '@azure/data-tables';
-import { DefaultAzureCredential } from '@azure/identity';
 import { type PlayerProfile } from '../shared/account.ts';
+import { azureCredential } from './azureCredential.ts';
 import { ConflictError, type PlayerRecord, type PlayerStore } from './players.ts';
 
 interface EntityData { profile: string; deleted: boolean }
@@ -24,7 +24,7 @@ export class TablePlayerStore implements PlayerStore {
   private client: TableClient;
 
   constructor(endpoint: string, table: string) {
-    this.client = new TableClient(endpoint, table, new DefaultAzureCredential());
+    this.client = new TableClient(endpoint, table, azureCredential());
   }
 
   async get(key: string): Promise<PlayerRecord | undefined> {

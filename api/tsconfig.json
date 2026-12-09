@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["*.ts", "../shared/**/*.ts"],
-  "exclude": ["**/*.test.ts"]
+  "exclude": ["**/*.test.ts", "**/* 2.ts"]
 }

@@ -22,7 +22,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@azure/msal-browser": "^4.0.0",
     "wgpu-matrix": "^3.4.0"
   },
   "engines": {

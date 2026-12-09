@@ -15,3 +15,4 @@ docs/shapes/preview.bmp
 .env.local
 api/local.settings.json
 .azure/*.env
+.azure/deployment.parameters.local.json

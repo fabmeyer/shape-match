@@ -1,27 +1,41 @@
-import { PublicClientApplication } from '@azure/msal-browser';
 import { parseNickname, parseProfile, type LeaderboardEntry, type PlayerProfile } from '../shared/account.ts';
 import { allTasks } from './target.ts';
 import { CloudProgress } from './cloudProgress.ts';
-import { setAccountSession } from './accountSession.ts';
+import { accountSession, setAccountSession } from './accountSession.ts';
 import './accounts.css';
 
-export async function startAccountApp(): Promise<void> {
-  const clientId = import.meta.env.VITE_AUTH_CLIENT_ID as string | undefined;
-  const authority = import.meta.env.VITE_AUTH_AUTHORITY as string | undefined;
-  const scope = import.meta.env.VITE_AUTH_SCOPE as string | undefined;
-  const apiUrl = import.meta.env.VITE_API_URL as string | undefined;
+const SESSION_STORAGE_KEY = 'shape-match/auth-session/v1';
 
-  if (import.meta.env.DEV && !clientId && !authority && !scope && !apiUrl) {
+interface BrowserSession {
+  token: string;
+  expiresAt: number;
+  cacheKey: string;
+}
+
+export async function startAccountApp(): Promise<void> {
+  const configuredApiUrl = import.meta.env.VITE_API_URL as string | undefined;
+  if (import.meta.env.DEV && !configuredApiUrl) {
     await import('./main.ts');
     return;
   }
+
   document.body.classList.add('account-locked');
   const gate = document.createElement('main');
   gate.id = 'accountGate';
   gate.innerHTML = `<h1>Shape Match</h1>
-    <p>Sign in or create an account with an email code to play and save your Board progress. No invitation is needed.</p>
+    <p>Sign in with an email code to play and save your Board progress. No password is needed.</p>
     <p id="accountMessage" role="status" aria-live="polite"></p>
-    <button id="accountLogin" hidden>Sign in or create account with email</button>
+    <form id="accountEmailForm">
+      <label for="accountEmail">Email address</label>
+      <input id="accountEmail" name="email" type="email" maxlength="254" required autocomplete="email">
+      <button>Send sign-in code</button>
+    </form>
+    <form id="accountCodeForm" hidden>
+      <label for="accountCode">Six-digit email code</label>
+      <input id="accountCode" name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="one-time-code">
+      <button>Verify and sign in</button>
+      <button id="accountChangeEmail" type="button">Use a different email</button>
+    </form>
     <form id="accountCreate" hidden>
       <label for="accountNickname">Public nickname (2-24 letters, numbers, spaces, _ or -)</label>
       <input id="accountNickname" name="nickname" minlength="2" maxlength="24" required autocomplete="nickname">
@@ -30,13 +44,34 @@ export async function startAccountApp(): Promise<void> {
     </form>`;
   document.body.append(gate);
   const notice = gate.querySelector<HTMLElement>('#accountMessage')!;
+  let storage: Storage | null = null;
+  let storageWarning = '';
+  let apiUrl: string | undefined;
+  try { storage = window.localStorage; }
+  catch { storageWarning = ' Browser storage is unavailable; this sign-in will not be remembered on this device.'; }
+
   try {
-    if (!clientId || !authority || !scope || !apiUrl) {
-      throw new Error('Online accounts are not configured. Set the VITE_AUTH_* and VITE_API_URL deployment settings and rebuild.');
+    if (!configuredApiUrl) {
+      throw new Error('Online accounts are not configured. Set VITE_API_URL and rebuild.');
     }
-    await connectAccounts(gate, notice, { clientId, authority, scope, apiUrl });
+    apiUrl = validateApiUrl(configuredApiUrl);
+    const saved = readSession(storage);
+    if (saved && saved.expiresAt > Date.now()) {
+      try {
+        await connectSession(gate, notice, apiUrl, saved, storage, storageWarning);
+        return;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        storageWarning = `Your sign-in expired. Request a new email code. ${clearSavedSession(storage)}`;
+      }
+    } else if (saved) {
+      storageWarning = `Your sign-in expired. Request a new email code. ${clearSavedSession(storage)}`;
+    }
+    showSignIn(gate, notice, apiUrl, storage, storageWarning);
   } catch (error) {
     notice.textContent = text(error);
+    if (apiUrl) showSignIn(gate, notice, apiUrl, storage, text(error));
+    else showEmailForm(gate);
     console.error('Shape Match account startup failed. See the sign-in screen for details.');
   }
 }
@@ -45,93 +80,35 @@ class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function connectAccounts(
-  gate: HTMLElement, notice: HTMLElement,
-  config: { clientId: string; authority: string; scope: string; apiUrl: string },
+async function connectSession(
+  gate: HTMLElement,
+  notice: HTMLElement,
+  apiUrl: string,
+  session: BrowserSession,
+  storage: Storage | null,
+  storageWarning: string,
 ): Promise<void> {
-  const authorityUrl = new URL(config.authority);
-  const api = new URL(config.apiUrl);
-  const authorityPath = authorityUrl.pathname.split('/').filter(Boolean);
-  if (authorityUrl.protocol !== 'https:' || authorityUrl.hostname !== 'login.microsoftonline.com'
-    || authorityPath.length !== 1 || ['common', 'organizations', 'consumers'].includes(authorityPath[0])
-    || authorityUrl.search || authorityUrl.hash) {
-    throw new Error('Use the HTTPS authority of the configured Entra workforce tenant.');
-  }
-  if (api.protocol !== 'https:' && !(import.meta.env.DEV && api.hostname === 'localhost')) {
-    throw new Error('The account API must use HTTPS.');
-  }
-  const redirectUri = `${location.origin}/`;
-  const auth = new PublicClientApplication({
-    auth: { clientId: config.clientId, authority: config.authority, redirectUri, postLogoutRedirectUri: redirectUri },
-    cache: { cacheLocation: 'sessionStorage' },
-  });
-  await auth.initialize();
-  const redirect = await auth.handleRedirectPromise();
-  const account = redirect?.account ?? auth.getActiveAccount() ?? auth.getAllAccounts()[0];
-  if (account) auth.setActiveAccount(account);
-  const login = () => auth.loginRedirect({ scopes: [config.scope] });
-  const loginButton = gate.querySelector<HTMLButtonElement>('#accountLogin')!;
-  loginButton.hidden = false;
-  loginButton.onclick = () => { void login().catch((error: unknown) => { notice.textContent = text(error); }); };
-  if (!account) {
-    notice.textContent = 'No password or Microsoft account is required. Desktop Chrome or Edge with WebGPU is needed to play.';
-    return;
-  }
   notice.textContent = 'Loading cloud progress...';
   const levels = allTasks().map((task) => task.id);
-  const cacheKey = `shape-match/account/v1/${account.homeAccountId}`;
-  let storage: Storage | null = null;
-  try { storage = window.localStorage; }
-  catch { notice.textContent = 'Browser storage is unavailable; pending saves cannot survive closing this tab.'; }
-
-  const request = async (path: string, method = 'GET', body?: unknown): Promise<unknown> => {
-    const token = await auth.acquireTokenSilent({ account, scopes: [config.scope] });
-    const response = await fetch(`${config.apiUrl.replace(/\/$/, '')}/${path}`, {
-      method, headers: { Authorization: `Bearer ${token.accessToken}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store',
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (response.status === 204) return undefined;
-    const data: unknown = await response.json();
-    if (!response.ok) {
-      const error = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : 'Account request failed.';
-      throw new ApiError(response.status, error);
-    }
-    return data;
-  };
+  const request = (path: string, method = 'GET', body?: unknown) =>
+    apiRequest(apiUrl, path, method, body, session.token);
 
   let profile: PlayerProfile;
   try {
     profile = parseProfile(await request('profile'), levels);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      let cacheWarning = '';
-      try { storage?.removeItem(cacheKey); }
-      catch { cacheWarning = ' The old browser cache could not be cleared; it will not be imported into your new profile.'; }
-      const form = gate.querySelector<HTMLFormElement>('#accountCreate')!;
-      form.hidden = false;
-      notice.textContent = `Choose a nickname. Your new account starts with a fresh Board; old anonymous progress is not imported.${cacheWarning}`;
-      form.onsubmit = (event) => {
-        event.preventDefault();
-        const button = form.querySelector('button')!;
-        button.disabled = true;
-        void (async () => {
-          const nickname = parseNickname(new FormData(form).get('nickname'));
-          await request('profile', 'POST', { nickname });
-          location.reload();
-        })().catch((error: unknown) => { notice.textContent = text(error); button.disabled = false; });
-      };
-      return;
-    }
-    throw error;
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+    showCreateProfile(gate, notice, request, storageWarning);
+    return;
   }
 
   const bar = document.createElement('section');
   bar.id = 'accountBar';
   bar.setAttribute('aria-label', 'Account');
   bar.innerHTML = `<strong id="accountName"></strong>
-    <button id="accountRetry">Sync now / retry</button><button id="accountReauth">Sign in again</button>
-    <button id="accountLeaders">Leaderboard</button><button id="accountLogout">Sign out</button>
+    <button id="accountRetry">Sync now / retry</button>
+    <button id="accountLeaders">Leaderboard</button>
+    <button id="accountLogout">Sign out</button>
     <button id="accountDelete">Delete my account</button>
     <p id="accountSync" role="status" aria-live="polite"></p>`;
   const dialog = document.createElement('dialog');
@@ -140,39 +117,69 @@ async function connectAccounts(
   dialog.querySelector('button')!.onclick = () => dialog.close();
   document.body.append(bar, dialog);
   const syncStatus = bar.querySelector<HTMLElement>('#accountSync')!;
-  const cloud = new CloudProgress(profile, levels, storage, cacheKey,
+  const cloud = new CloudProgress(
+    profile, levels, storage, progressCacheKey(session),
     async (update) => parseProfile(await request('profile', 'PUT', update), levels),
-    (message) => { syncStatus.textContent = message; });
+    (message) => { syncStatus.textContent = message; },
+  );
   setAccountSession(cloud);
   bar.querySelector<HTMLElement>('#accountName')!.textContent = cloud.nickname;
+  if (storageWarning) syncStatus.textContent = storageWarning;
   bar.querySelector<HTMLButtonElement>('#accountRetry')!.onclick = () => { void cloud.flush(true); };
-  bar.querySelector<HTMLButtonElement>('#accountReauth')!.onclick = () => {
-    void login().catch((error: unknown) => { syncStatus.textContent = text(error); });
-  };
-  bar.querySelector<HTMLButtonElement>('#accountLogout')!.onclick = () => {
-    if (cloud.pending && !confirm('Some progress is not synced. Signing out can lose it if browser storage is unavailable or cleared. Sign out anyway?')) return;
+
+  const onlineHandler = () => { void cloud.flush(); };
+  const interval = window.setInterval(() => { if (cloud.pending) void cloud.flush(); }, 30_000);
+  window.addEventListener('online', onlineHandler);
+  window.addEventListener('beforeunload', warnBeforeUnload);
+
+  const endSession = () => {
     cloud.stop();
+    setAccountSession(undefined);
+    window.clearInterval(interval);
+    window.removeEventListener('online', onlineHandler);
+    window.removeEventListener('beforeunload', warnBeforeUnload);
+    bar.remove();
+    dialog.remove();
     document.body.classList.add('account-locked');
     gate.hidden = false;
-    notice.textContent = 'Signing out...';
-    void auth.logoutRedirect({ account }).catch((error: unknown) => { notice.textContent = text(error); });
   };
+
+  bar.querySelector<HTMLButtonElement>('#accountLogout')!.onclick = () => {
+    if (cloud.pending && !confirm('Some progress is not synced. Signing out can lose it if browser storage is unavailable or cleared. Sign out anyway?')) return;
+    const button = bar.querySelector<HTMLButtonElement>('#accountLogout')!;
+    button.disabled = true;
+    void (async () => {
+      let signOutMessage: string;
+      try {
+        await request('auth/logout', 'POST');
+        signOutMessage = 'Signed out.';
+      } catch (error) {
+        signOutMessage = `Signed out on this device. The server could not confirm revocation: ${text(error)} The session expires within 30 days.`;
+      }
+      signOutMessage += ` ${clearSavedSession(storage)}`;
+      endSession();
+      showSignIn(gate, notice, apiUrl, storage, signOutMessage);
+    })().catch((error: unknown) => { notice.textContent = text(error); });
+  };
+
   bar.querySelector<HTMLButtonElement>('#accountDelete')!.onclick = () => {
-    if (!confirm('Permanently delete your game progress and leaderboard entry? Your separate email login identity remains; contact the site administrator to remove it.')) return;
+    if (!confirm('Permanently delete your email login, all sessions, saved game progress, leaderboard entry, and local pending saves? This cannot be undone.')) return;
     const button = bar.querySelector<HTMLButtonElement>('#accountDelete')!;
     button.disabled = true;
     void (async () => {
-      await request('profile', 'DELETE');
-      cloud.stop();
+      await request('account', 'DELETE');
       let cacheWarning = '';
       try { cloud.clear(); }
-      catch { cacheWarning = ' This browser cache could not be cleared; clear the site data manually on this device.'; }
-      document.body.classList.add('account-locked');
-      gate.hidden = false;
-      notice.textContent = `Game data deleted. Signing out. Your login identity remains until an administrator removes it.${cacheWarning}`;
-      await auth.logoutRedirect({ account });
-    })().catch((error: unknown) => { syncStatus.textContent = text(error); notice.textContent = text(error); button.disabled = false; });
+      catch { cacheWarning = " The local progress cache could not be cleared; remove this site's browser data manually."; }
+      cacheWarning += ` ${clearSavedSession(storage)}`;
+      endSession();
+      showSignIn(gate, notice, apiUrl, storage, `Account deleted.${cacheWarning}`);
+    })().catch((error: unknown) => {
+      syncStatus.textContent = text(error);
+      button.disabled = false;
+    });
   };
+
   bar.querySelector<HTMLButtonElement>('#accountLeaders')!.onclick = () => {
     dialog.showModal();
     const status = dialog.querySelector<HTMLElement>('#leaderStatus')!;
@@ -194,15 +201,200 @@ async function connectAccounts(
       }));
     }).catch((error: unknown) => { status.textContent = text(error); });
   };
-  window.addEventListener('online', () => { void cloud.flush(); });
-  setInterval(() => { if (cloud.pending) void cloud.flush(); }, 30_000);
-  window.addEventListener('beforeunload', (event) => {
-    if (cloud.pending) { event.preventDefault(); event.returnValue = ''; }
-  });
+
   await import('./main.ts');
   gate.hidden = true;
   document.body.classList.remove('account-locked');
   void cloud.flush();
+}
+
+function showSignIn(
+  gate: HTMLElement,
+  notice: HTMLElement,
+  apiUrl: string,
+  storage: Storage | null,
+  initialMessage = '',
+): void {
+  showEmailForm(gate);
+  const emailForm = gate.querySelector<HTMLFormElement>('#accountEmailForm')!;
+  const codeForm = gate.querySelector<HTMLFormElement>('#accountCodeForm')!;
+  const emailInput = gate.querySelector<HTMLInputElement>('#accountEmail')!;
+  const codeInput = gate.querySelector<HTMLInputElement>('#accountCode')!;
+  const emailButton = emailForm.querySelector<HTMLButtonElement>('button')!;
+  const codeButton = codeForm.querySelector<HTMLButtonElement>('button')!;
+  const changeEmail = gate.querySelector<HTMLButtonElement>('#accountChangeEmail')!;
+  notice.textContent = initialMessage;
+
+  emailForm.onsubmit = (event) => {
+    event.preventDefault();
+    emailButton.disabled = true;
+    const email = emailInput.value.trim();
+    void apiRequest(apiUrl, 'auth/request-code', 'POST', { email }).then(() => {
+      codeForm.hidden = false;
+      emailForm.hidden = true;
+      codeInput.value = '';
+      notice.textContent = 'If this address can receive email, a sign-in code has been sent. Enter it below.';
+      codeInput.focus();
+    }).catch((error: unknown) => {
+      notice.textContent = text(error);
+      emailButton.disabled = false;
+    });
+  };
+
+  codeForm.onsubmit = (event) => {
+    event.preventDefault();
+    codeButton.disabled = true;
+    const email = emailInput.value.trim();
+    const code = codeInput.value.trim();
+    void (async () => {
+      const result = await apiRequest(apiUrl, 'auth/verify-code', 'POST', { email, code });
+      const cacheKey = await cacheKeyForEmail(email);
+      const session = parseSession(result, cacheKey);
+      const persistenceWarning = saveSession(storage, session);
+      await connectSession(gate, notice, apiUrl, session, storage, persistenceWarning);
+    })().catch((error: unknown) => {
+      notice.textContent = text(error);
+      codeButton.disabled = false;
+    });
+  };
+
+  changeEmail.onclick = () => {
+    codeForm.hidden = true;
+    emailForm.hidden = false;
+    codeInput.value = '';
+    notice.textContent = 'Enter an email address to request a new code.';
+    emailInput.focus();
+  };
+}
+
+function showCreateProfile(
+  gate: HTMLElement,
+  notice: HTMLElement,
+  request: (path: string, method?: string, body?: unknown) => Promise<unknown>,
+  storageWarning: string,
+): void {
+  gate.querySelector<HTMLFormElement>('#accountEmailForm')!.hidden = true;
+  gate.querySelector<HTMLFormElement>('#accountCodeForm')!.hidden = true;
+  const form = gate.querySelector<HTMLFormElement>('#accountCreate')!;
+  form.hidden = false;
+  notice.textContent = `Choose a nickname. Your new account starts with a fresh Board; old anonymous progress is not imported.${storageWarning}`;
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const button = form.querySelector<HTMLButtonElement>('button')!;
+    button.disabled = true;
+    void (async () => {
+      const nickname = parseNickname(new FormData(form).get('nickname'));
+      await request('profile', 'POST', { nickname });
+      location.reload();
+    })().catch((error: unknown) => {
+      notice.textContent = text(error);
+      button.disabled = false;
+    });
+  };
+}
+
+async function apiRequest(
+  apiUrl: string,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  token?: string,
+): Promise<unknown> {
+  const response = await fetch(`${apiUrl.replace(/\/$/, '')}/${path}`, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (response.status === 204) return undefined;
+  let data: unknown;
+  try { data = await response.json() as unknown; }
+  catch { throw new Error('The account API returned an invalid response.'); }
+  if (!response.ok) {
+    const error = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+      ? data.error : 'Account request failed.';
+    throw new ApiError(response.status, error);
+  }
+  return data;
+}
+
+function validateApiUrl(value: string): string {
+  const url = new URL(value);
+  if ((url.protocol !== 'https:' && !(import.meta.env.DEV && url.hostname === 'localhost'))
+    || url.username || url.password || url.search || url.hash) {
+    throw new Error('The account API must use HTTPS.');
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+}
+
+function readSession(storage: Storage | null): BrowserSession | undefined {
+  const raw = storage?.getItem(SESSION_STORAGE_KEY);
+  if (!raw) return undefined;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (value && typeof value === 'object' && 'token' in value && 'expiresAt' in value && 'cacheKey' in value
+      && typeof value.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.token)
+      && typeof value.expiresAt === 'number' && Number.isFinite(value.expiresAt)
+      && typeof value.cacheKey === 'string' && /^[a-f0-9]{64}$/.test(value.cacheKey)) {
+      return { token: value.token, expiresAt: value.expiresAt, cacheKey: value.cacheKey };
+    }
+  } catch {
+    clearSavedSession(storage);
+    throw new Error('The saved sign-in could not be read. Request a new email code.');
+  }
+  clearSavedSession(storage);
+  return undefined;
+}
+
+function parseSession(value: unknown, cacheKey: string): BrowserSession {
+  if (!value || typeof value !== 'object' || !('token' in value) || !('expiresAt' in value)
+    || typeof value.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.token)
+    || typeof value.expiresAt !== 'number' || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now()) {
+    throw new Error('The account API returned an invalid sign-in session.');
+  }
+  return { token: value.token, expiresAt: value.expiresAt, cacheKey };
+}
+
+function saveSession(storage: Storage | null, session: BrowserSession): string {
+  try {
+    if (!storage) throw new Error('Browser storage is unavailable.');
+    storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    return '';
+  } catch {
+    return ' This sign-in cannot be remembered on this device; it will end when the page closes.';
+  }
+}
+
+function clearSavedSession(storage: Storage | null): string {
+  try {
+    storage?.removeItem(SESSION_STORAGE_KEY);
+    return '';
+  } catch {
+    return ' The saved sign-in could not be cleared from browser storage.';
+  }
+}
+
+function progressCacheKey(session: BrowserSession): string {
+  return `shape-match/account/v1/${session.cacheKey}`;
+}
+
+async function cacheKeyForEmail(email: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function showEmailForm(gate: HTMLElement): void {
+  gate.querySelector<HTMLFormElement>('#accountEmailForm')!.hidden = false;
+  gate.querySelector<HTMLFormElement>('#accountCodeForm')!.hidden = true;
+  gate.querySelector<HTMLFormElement>('#accountCreate')!.hidden = true;
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent): void {
+  if (accountSession?.pending) { event.preventDefault(); event.returnValue = ''; }
 }
 
 function leaderboard(value: unknown): LeaderboardEntry[] {
@@ -217,5 +409,5 @@ function leaderboard(value: unknown): LeaderboardEntry[] {
 }
 
 function text(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unexpected account error. Retry or sign in again.';
+  return error instanceof Error ? error.message : 'Unexpected account error. Retry or request a new code.';
 }

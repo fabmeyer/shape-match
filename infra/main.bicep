@@ -7,13 +7,10 @@ param location string = 'switzerlandnorth'
 @maxLength(12)
 param prefix string = 'shapematch'
 
-@description('Exact issuer from the workforce tenant OpenID discovery document.')
-param authIssuer string
-@description('Exact HTTPS jwks_uri from the same discovery document.')
-param authJwksUri string
-param apiAudience string
-param spaClientId string
-param apiScope string = 'play'
+@secure()
+@minLength(32)
+@description('Random secret used to HMAC email identifiers and one-time codes. Supply securely at deployment.')
+param authOtpPepper string
 
 @description('Set to the website origin after enabling the static website; empty denies browser API access until configured.')
 param frontendOrigin string = ''
@@ -53,6 +50,12 @@ module website 'br/public:avm/res/storage/storage-account:0.33.4' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     publicNetworkAccess: 'Enabled'
+    networkAcls: {
+      bypass: 'AzureServices'
+      defaultAction: 'Allow'
+      ipRules: []
+      virtualNetworkRules: []
+    }
     enableTelemetry: false
     blobServices: {
       containers: [{ name: '$web', publicAccess: 'None' }]
@@ -73,11 +76,17 @@ module data 'br/public:avm/res/storage/storage-account:0.33.4' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     publicNetworkAccess: 'Enabled'
+    networkAcls: {
+      bypass: 'AzureServices'
+      defaultAction: 'Deny'
+      ipRules: []
+      virtualNetworkRules: []
+    }
     enableTelemetry: false
     blobServices: {
       containers: [{ name: packageContainer, publicAccess: 'None' }]
     }
-    tableServices: { tables: [{ name: 'Players' }] }
+    tableServices: { tables: [{ name: 'Players' }, { name: 'Accounts' }, { name: 'AuthState' }] }
     roleAssignments: [
       {
         principalId: identity.outputs.principalId
@@ -93,6 +102,61 @@ module data 'br/public:avm/res/storage/storage-account:0.33.4' = {
     tags: tags
   }
 }
+
+module privateStorageNetwork './modules/private-storage-network.bicep' = {
+ name: 'private-storage-network'
+ params: {
+   location: location
+   prefix: prefix
+ }
+ dependsOn: [data]
+}
+
+module emailService 'br/public:avm/res/communication/email-service:0.4.5' = {
+  name: 'account-email-service'
+  params: {
+    name: '${prefix}-email-${suffix}'
+    location: 'global'
+    dataLocation: 'Europe'
+    enableTelemetry: false
+    domains: [
+      {
+        name: 'AzureManagedDomain'
+        domainManagement: 'AzureManaged'
+        userEngagementTracking: 'Disabled'
+        senderUsernames: [
+          {
+            name: 'shapematch'
+            username: 'ShapeMatch'
+            displayName: 'Shape Match'
+          }
+        ]
+      }
+    ]
+    tags: tags
+  }
+}
+
+module communicationService 'br/public:avm/res/communication/communication-service:0.6.0' = {
+  name: 'account-communication-service'
+  params: {
+    name: '${prefix}-comms-${suffix}'
+    location: 'global'
+    dataLocation: 'Europe'
+    disableLocalAuth: true
+    linkedDomains: [emailService.outputs.domainResourceIds[0]]
+    roleAssignments: [
+      {
+        principalId: identity.outputs.principalId
+        principalType: 'ServicePrincipal'
+        roleDefinitionIdOrName: 'Communication and Email Service Owner'
+      }
+    ]
+    tags: tags
+  }
+}
+
+var emailSenderAddress = 'ShapeMatch@${emailService.outputs.domainFromSenderDomains[0]}'
 
 module plan 'br/public:avm/res/web/serverfarm:0.7.1' = {
   name: 'flex-plan'
@@ -152,6 +216,7 @@ module api 'br/public:avm/res/web/site:0.24.1' = {
     httpsOnly: true
     enableTelemetry: false
     managedIdentities: { userAssignedResourceIds: [identity.outputs.resourceId] }
+    virtualNetworkSubnetResourceId: privateStorageNetwork.outputs.flexSubnetId
     functionAppConfig: {
       runtime: { name: 'node', version: '24' }
       deployment: {
@@ -186,11 +251,11 @@ module api 'br/public:avm/res/web/site:0.24.1' = {
         AZURE_CLIENT_ID: identity.outputs.clientId
         TABLE_ENDPOINT: data.outputs.serviceEndpoints.table
         TABLE_NAME: 'Players'
-        AUTH_ISSUER: authIssuer
-        AUTH_JWKS_URI: authJwksUri
-        AUTH_AUDIENCE: apiAudience
-        AUTH_CLIENT_ID: spaClientId
-        AUTH_SCOPE: apiScope
+        ACCOUNTS_TABLE_NAME: 'Accounts'
+        AUTH_STATE_TABLE_NAME: 'AuthState'
+        AUTH_OTP_PEPPER: authOtpPepper
+        ACS_EMAIL_ENDPOINT: 'https://${communicationService.outputs.endpoint}'
+        ACS_EMAIL_SENDER: emailSenderAddress
         FUNCTIONS_REQUEST_BODY_SIZE_LIMIT: '16384'
         APPLICATIONINSIGHTS_CONNECTION_STRING: insights.outputs.connectionString
         APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'ClientId=${identity.outputs.clientId};Authorization=AAD'
@@ -231,3 +296,4 @@ output dataStorageName string = data.outputs.name
 output apiName string = api.outputs.name
 output apiUrl string = 'https://${api.outputs.defaultHostname}/api'
 output tableEndpoint string = data.outputs.serviceEndpoints.table
+output emailSenderAddress string = emailSenderAddress

@@ -1,67 +1,73 @@
-# Online accounts use a separate authenticated API
+# Online accounts and Azure deployment
 
-Approved for #46 on 2026-12-09.
+Status: Accepted for issue #46 on 2026-12-09; implementation prepared, deployment
+not approved.
 
-The WebGPU game remains browser-side. A public Azure Storage static website serves
-the Vite build over HTTPS. Normal gameplay requires email-code sign-in through
-Microsoft-hosted Entra External ID pages. Public self-service sign-up uses the
-existing Entra workforce tenant's B2B user flow; players are created as guest
-accounts without manual invitations. Tenant administrators can see and manage
-those guest identities. Static assets are public: the UI login gate is not access
-control for downloaded code.
+## Decision
 
-A separate Azure Functions Flex Consumption API validates delegated **access
-tokens**, including signature, issuer, audience, expiry, scope and authorized SPA
-client. It derives account keys from issuer and subject, never email. It does not
-accept an account ID supplied by the caller. CORS allows the deployed website
-origin; CORS is not authentication.
+The WebGPU game remains browser-side and is served publicly over HTTPS from an
+Azure Storage static website. Normal production gameplay requires an
+app-managed email-code sign-in. An Azure Functions Flex Consumption API validates
+codes, manages opaque sessions, and protects player profiles and the leaderboard.
+Private Azure Table Storage holds game and authentication data.
 
-Azure Table Storage stores each account's Best, tutorial state and nickname.
-Solved Levels and unlocking are derived from Best, using the existing rules.
-ETag-conditional updates retry concurrent merges and never replace a better Best
-with a worse one. Pending local saves are scoped to the signed-in account.
-Anonymous progress and unfinished surface edits are not imported.
+Azure Communication Services (ACS) Email with an Azure-managed sender domain is
+the temporary email provider for this MVP. The API uses a user-assigned managed
+identity and narrowly scoped RBAC; no storage key, email password, or
+database-password configuration is used.
 
-The signed-in-only leaderboard totals each Level's Best Stars and gives tied
-totals competition ranks (1, 1, 3). Nicknames need not be unique. Neither email nor
-internal account keys are exposed. Grades remain client-reported: field checks and
-progression checks do **not** make this a cheat-proof competition.
+An email address is normalized and represented in storage by an HMAC-derived
+key. Codes are cryptographically random, expire after 10 minutes, are single-use,
+and allow at most five guesses. Requests use a per-address cooldown and a
+subscription-wide rolling hourly limit matching the Azure-managed-domain quota.
+The response for any valid address is generic to avoid revealing whether an
+account exists. Only code hashes are stored. Sessions are random 256-bit bearer
+tokens, stored as hashes, and expire after 30 days or on sign-out.
 
-Game-data deletion leaves only a pseudonymous deletion tombstone and a new
-generation marker, with no nickname or achievements. This prevents old clients
-from restoring deleted progress, including after explicit profile recreation.
-Login-identity deletion is an administrator request, not a tenant-wide Graph write
-permission granted to the game. Explain this distinction before confirmation.
+Profiles store nickname, tutorial state and per-Level Best results. Board
+unlocking is derived from Best. Pending local saves are scoped to the signed-in
+account and merge monotonically. The signed-in-only leaderboard totals Best
+Stars and uses competition ranks (1, 1, 3). Grades remain client-reported, so
+this is a casual ranking, not a cheat-proof competition.
 
-## Deployment constraints
+Account deletion removes the login identity, sessions, challenges and game data.
+A cleared pseudonymous progress tombstone remains so stale clients cannot
+restore deleted results. The browser also clears the account's local progress
+cache and saved session. The bearer session is stored in `localStorage`; a
+Content Security Policy restricts executable scripts and third-party connections
+to reduce, but not eliminate, the impact of a browser XSS flaw.
 
-- Use the approved Azure for Students subscription, subject to eligibility.
-- Prefer Switzerland North; exclusive Swiss data residency is not required.
-- Use the existing workforce directory for public email-code signup; don't create
-  a separate CIAM tenant or custom email/password system.
-- Static Web Apps' available regions do not intersect this subscription's allowed
-  regions, so use Storage static website hosting instead.
-- Separate public web storage from private game data/Functions artifacts.
-- Managed identity and RBAC, no database passwords or shared-key authentication.
-- No always-ready instances; accept cold starts. Small audience, no availability
-  SLA. Manual, repeatable deployment on Azure-provided HTTPS addresses.
-- Planned ceiling CHF 20/month. Budget alerts and diagnostic caps are **not** hard
-  spending caps. Student subscription expiry/credits can interrupt service.
-- Resource creation requires a separate provisioning approval.
+## Constraints and approval boundary
+
+- Use the user's Azure for Students subscription, subject to eligibility,
+  policy and quota. Prefer Switzerland North; Swiss-only data residency is not
+  required.
+- Static Web Apps' available regions do not intersect the subscription's allowed
+  locations; use Storage static website hosting.
+- Use separate public web hosting and private data/Function storage.
+- Flex Consumption has no always-ready instances; accept cold starts and no
+  availability SLA. The expected audience is small.
+- Target a CHF 20/month alert budget. Alerts and diagnostic caps are not hard
+  spending limits.
+- ACS Email's managed domain is capped at 10 emails/hour per subscription (and
+  5 per minute), cannot have that quota increased, and Microsoft plans to retire
+  ACS Email on 2028-09-30. Migrate before retirement.
+- Implementation and local Bicep preparation do not authorize Azure writes.
+  Registering `Microsoft.Communication`, creating resources, and deployment each
+  require separate explicit approval.
 
 ## Consequences
 
-Local development without online environment settings retains the existing
-anonymous game. Production builds without complete online settings fail closed
-with a setup message. Configured development exercises the same account flow as
-production.
+Local development without `VITE_API_URL` keeps the anonymous game; production
+builds without online API configuration fail closed behind the sign-in gate.
+Email-code integration tests use an in-memory auth store and a fake email sender;
+real email delivery and Azure behavior still require approved provisioning.
 
-Table Storage is suitable for the course-sized audience. The leaderboard scans
-profiles and sorts totals; revisit indexing/materialized rankings before opening
-the game to a much larger audience. No paid gateway, SQL server, custom email
-sender, custom domain, or administrator dashboard is introduced.
+The Azure-managed sender is suitable only for a small course audience. If expected
+signup peaks exceed the provider's limit, or if the retirement deadline cannot be
+met, choose a replacement email provider before launching. The leaderboard scans
+course-sized profile data and should be revisited before a much larger audience.
 
-The infrastructure follows the official TypeScript HTTP Flex template and Azure
-Verified Modules. The Log Analytics workspace uses the ARM resource directly
-because the verified module exposes an integer-only GB ingestion cap, whereas
-this application needs a 0.1 GB/day cap.
+The static website's CSP must be updated if the API host changes. Browser-held
+bearer tokens remain accessible to same-origin JavaScript, so CSP is defense in
+depth rather than a substitute for safe DOM handling and dependency hygiene.

@@ -1,43 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = 'https://accounts.example.invalid/api';
+const sessionKey = 'shape-match/auth-session/v1';
 const profile = {
   nickname: 'Player', generation: 'test-generation',
   progress: { best: {}, hintUsed: {} }, tutorialSeen: false,
 };
-let signedIn = false;
 let bootWidth = 0;
-const logout = vi.fn().mockResolvedValue(undefined);
 const realFetch = globalThis.fetch.bind(globalThis);
 
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  signedIn = false;
   bootWidth = 0;
-  vi.stubEnv('VITE_AUTH_CLIENT_ID', 'test-spa');
-  vi.stubEnv('VITE_AUTH_AUTHORITY', 'https://login.microsoftonline.com/test-tenant');
-  vi.stubEnv('VITE_AUTH_SCOPE', 'api://test-api/play');
   vi.stubEnv('VITE_API_URL', api);
-  vi.doMock('@azure/msal-browser', () => ({
-    PublicClientApplication: class {
-      async initialize() {}
-      async handleRedirectPromise() { return null; }
-      getActiveAccount() { return signedIn ? { homeAccountId: 'account-test' } : undefined; }
-      getAllAccounts() { return []; }
-      setActiveAccount() {}
-      async acquireTokenSilent() { return { accessToken: 'test-token' }; }
-      async loginRedirect() {}
-      logoutRedirect = logout;
-    },
-  }));
   vi.doMock('./main.ts', () => {
     bootWidth = document.getElementById('gpuCanvas')!.clientWidth;
     return {};
   });
   document.body.innerHTML = '<canvas id="gpuCanvas" style="width:640px;height:480px"></canvas>';
   document.body.className = '';
-  localStorage.removeItem('shape-match/account/v1/account-test');
+  localStorage.clear();
 });
 
 afterEach(async () => {
@@ -49,60 +32,132 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.doUnmock('./main.ts');
-  vi.doUnmock('@azure/msal-browser');
   document.body.innerHTML = '';
   document.body.className = '';
-  localStorage.removeItem('shape-match/account/v1/account-test');
+  localStorage.clear();
 });
 
 describe('online account bootstrap', () => {
-  it('requires login before initializing gameplay', async () => {
+  it('requires email-code sign-in before initializing gameplay', async () => {
     const { startAccountApp } = await import('./accounts.ts');
     await startAccountApp();
+
     expect(document.body.classList.contains('account-locked')).toBe(true);
-    expect(document.querySelector<HTMLButtonElement>('#accountLogin')!.hidden).toBe(false);
-    expect(document.querySelector<HTMLButtonElement>('#accountLogin')!.textContent).toContain('create account');
+    expect(document.querySelector<HTMLFormElement>('#accountEmailForm')!.hidden).toBe(false);
+    expect(document.querySelector<HTMLFormElement>('#accountCodeForm')!.hidden).toBe(true);
     expect(bootWidth).toBe(0);
     expect(getComputedStyle(document.getElementById('gpuCanvas')!).visibility).toBe('hidden');
   });
 
-  it('rejects identity authorities outside the configured Entra workforce tenant endpoint', async () => {
-    vi.stubEnv('VITE_AUTH_AUTHORITY', 'https://attacker.example/test-tenant');
-    const { startAccountApp } = await import('./accounts.ts');
-    await startAccountApp();
-    expect(document.getElementById('accountMessage')!.textContent).toContain('Entra workforce tenant');
-    expect(document.body.classList.contains('account-locked')).toBe(true);
-  });
-
-  it('loads the cloud profile before gameplay, without collapsing the canvas during WebGPU initialization', async () => {
-    signedIn = true;
-    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).startsWith(api)) return Promise.resolve(new Response(JSON.stringify(profile)));
+  it('loads gameplay only after an email code succeeds and persists the 30-day session', async () => {
+    const token = 's'.repeat(43);
+    const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1_000;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/auth/request-code')) return new Response(JSON.stringify({ message: 'sent' }), { status: 202 });
+      if (url.endsWith('/auth/verify-code')) return new Response(JSON.stringify({ token, expiresAt }));
+      if (url.endsWith('/profile')) return new Response(JSON.stringify(profile));
       return realFetch(input, init);
     });
     vi.stubGlobal('fetch', fetch);
+
     const { startAccountApp } = await import('./accounts.ts');
     await startAccountApp();
+    const emailForm = document.querySelector<HTMLFormElement>('#accountEmailForm')!;
+    emailForm.querySelector<HTMLInputElement>('#accountEmail')!.value = 'player@example.com';
+    emailForm.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(fetch).toHaveBeenCalled();
+    expect(document.querySelector<HTMLFormElement>('#accountCodeForm')!.hidden, document.getElementById('accountMessage')!.textContent).toBe(false);
+    expect(document.getElementById('accountMessage')!.textContent).toContain('If this address can receive email');
+    expect(bootWidth).toBe(0);
+
+    document.querySelector<HTMLInputElement>('#accountCode')!.value = '123456';
+    document.querySelector<HTMLFormElement>('#accountCodeForm')!.dispatchEvent(
+      new SubmitEvent('submit', { bubbles: true, cancelable: true }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(fetch).toHaveBeenCalledWith(`${api}/auth/request-code`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ email: 'player@example.com' }),
+    }));
+    expect(fetch).toHaveBeenCalledWith(`${api}/auth/verify-code`, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ email: 'player@example.com', code: '123456' }),
+    }));
+    expect(fetch).toHaveBeenCalledWith(`${api}/profile`, expect.objectContaining({
+      headers: { Authorization: `Bearer ${token}` },
+    }));
     expect(bootWidth).toBe(640);
     expect(document.body.classList.contains('account-locked')).toBe(false);
-    expect(document.getElementById('accountName')!.textContent).toBe('Player');
-    expect(fetch).toHaveBeenCalledWith(`${api}/profile`, expect.objectContaining({
-      headers: { Authorization: 'Bearer test-token' },
-    }));
+    expect(JSON.parse(localStorage.getItem(sessionKey)!).token).toBe(token);
+    expect(JSON.parse(localStorage.getItem(sessionKey)!).expiresAt).toBe(expiresAt);
   });
 
-  it('keeps gameplay gated when the API rejects the signed-in token', async () => {
-    signedIn = true;
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).startsWith(api)) {
-        return Promise.resolve(new Response(JSON.stringify({ error: 'Sign in again.' }), { status: 401 }));
-      }
-      return realFetch(input, init);
-    });
+  it('reuses an unexpired saved session without requesting another code', async () => {
+    const token = 't'.repeat(43);
+    localStorage.setItem(sessionKey, JSON.stringify({
+      token, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1_000, cacheKey: 'a'.repeat(64),
+    }));
+    const fetch = vi.fn(async () => new Response(JSON.stringify(profile)));
+    vi.stubGlobal('fetch', fetch);
+
     const { startAccountApp } = await import('./accounts.ts');
     await startAccountApp();
-    expect(bootWidth).toBe(0);
+
+    expect(fetch).toHaveBeenCalledWith(`${api}/profile`, expect.objectContaining({
+      headers: { Authorization: `Bearer ${token}` },
+    }));
+    expect(document.body.classList.contains('account-locked')).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('revokes the server session and clears this device on sign-out', async () => {
+    const token = 'u'.repeat(43);
+    localStorage.setItem(sessionKey, JSON.stringify({
+      token, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1_000, cacheKey: 'b'.repeat(64),
+    }));
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/auth/logout')) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify(profile));
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    const { startAccountApp } = await import('./accounts.ts');
+    await startAccountApp();
+    document.querySelector<HTMLButtonElement>('#accountLogout')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(fetch).toHaveBeenCalledWith(`${api}/auth/logout`, expect.objectContaining({
+      method: 'POST', headers: { Authorization: `Bearer ${token}` },
+    }));
+    expect(localStorage.getItem(sessionKey)).toBeNull();
     expect(document.body.classList.contains('account-locked')).toBe(true);
-    expect(document.getElementById('accountMessage')!.textContent).toBe('Sign in again.');
+    expect(document.querySelector<HTMLFormElement>('#accountEmailForm')!.hidden).toBe(false);
+  });
+
+  it('clears local progress and the login session after whole-account deletion', async () => {
+    const token = 'v'.repeat(43);
+    localStorage.setItem(sessionKey, JSON.stringify({
+      token, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1_000, cacheKey: 'c'.repeat(64),
+    }));
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/account')) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify(profile));
+    });
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('confirm', () => true);
+
+    const { startAccountApp } = await import('./accounts.ts');
+    await startAccountApp();
+    document.querySelector<HTMLButtonElement>('#accountDelete')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(fetch).toHaveBeenCalledWith(`${api}/account`, expect.objectContaining({
+      method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+    }));
+    expect(localStorage.length).toBe(0);
+    expect(document.body.classList.contains('account-locked')).toBe(true);
+    expect(document.querySelector<HTMLFormElement>('#accountEmailForm')!.hidden).toBe(false);
   });
 });

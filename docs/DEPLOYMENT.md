@@ -1,236 +1,201 @@
 # Azure deployment
 
-Approved scope: [#46](https://github.com/fabmeyer/shape-match/issues/46),
-[ADR 0003](adr/0003-online-accounts-and-deployment.md). Preparation state and launch
-evidence belong in [the deployment plan](../.azure/deployment-plan.md).
+The approved design for [#46](https://github.com/fabmeyer/shape-match/issues/46)
+is an app-managed email-code sign-in flow, Azure Functions API, private Azure
+Table Storage, and a public Azure Storage static website. Preparation and launch
+evidence are tracked in [the deployment plan](../.azure/deployment-plan.md) and
+[ADR 0003](adr/0003-online-accounts-and-deployment.md).
 
-**Not deployed yet.** Entra directory configuration and resource provisioning
-require separate approval. Prefer
-Switzerland North; Swiss-only data residency is not required. Azure for Students
-credit/expiry restrictions apply.
+**The public static website is now serving successfully.** The public game is at
+https://webpz6kzguf76kso.z1.web.core.windows.net/ and the API base is
+https://shapematch-api-pz6kzguf76kso.azurewebsites.net/api. The website root,
+index document, and JavaScript asset return HTTP 200. The API returns 401 for an
+unauthenticated profile request and its CORS preflight returns 204 from the
+website origin. A deliberately invalid session also returns 401 after the API
+reads private session state. The user confirmed the follow-up code arrived;
+end-to-end login, saved progress, and leaderboard behavior remain unverified.
+Do not resend a code without separate approval.
 
-## Components and trust
+The private data account remains default-deny with no IP/VNet rules, and the
+Flex Function reaches it through private endpoints and private DNS. The website
+account allows public network traffic so the static website endpoint can serve
+the public game. Blob public access and shared-key access remain disabled on
+both accounts. The root Bicep what-if contains unrelated existing-resource drift,
+so make only scoped changes to existing resources and do not apply
+`infra/main.bicep` until that drift has been resolved.
 
-The public Vite build runs on a Storage static website. A separate Functions Flex
-Consumption API stores profiles in private Table Storage using managed identity.
-The website's public assets contain no credentials. Login gates normal gameplay;
-the API, not the UI or CORS, protects personal progress and leaderboard operations.
+The `rg-shape-match` resources are in Switzerland North; Swiss-only data
+residency is not required. Both storage accounts have shared-key access disabled.
+The private data account stays default-deny. The website account allows public
+network traffic for its static website endpoint; blob public access stays
+disabled, and only the static website content is intentionally anonymous.
 
-Players self-register and sign in using email one-time codes on Microsoft-hosted
-Entra External ID pages. No administrator invitation is sent; each player becomes
-a guest account in the existing workforce directory, where tenant administrators
-can see and manage the account. The SPA requests a delegated API **access token**
-using MSAL. The API verifies signature, issuer, audience, expiry, scope and
-authorized client. Do not send ID tokens to the API, use Microsoft-account-only
-built-in login, or build an email sender/password database.
+## Architecture and account behavior
 
-Progress includes Best, derived Solved/unlocked Board state, and tutorial
-completion/skipping. It does not include unfinished edits or anonymous browser
-progress. Local pending saves are account-isolated. They survive closing the tab
-only when browser storage is available and retained. Other devices receive saved
-results on login/reload or **Sync now / retry**. Errors remain visible; **Sign in
-again** renews authentication when silent token acquisition cannot proceed.
+- The public Vite build is served over HTTPS by an Azure Storage static website.
+- Azure Functions Flex Consumption exposes the API. It authenticates email-code
+  requests and protects profile, leaderboard, logout and account-deletion routes.
+  Its outbound traffic uses regional VNet integration to reach storage; public
+  inbound API access remains enabled.
+- Private Table Storage holds game profiles, email identities, one-time challenges,
+  opaque sessions and the rolling email-send limit. The Function uses managed
+  identity and data-plane RBAC; no storage key or database password is used.
+  Private endpoints and private DNS cover the storage Blob and Table services.
+- Azure Communication Services (ACS) Email sends codes from an Azure-managed
+  sender domain. That domain is limited to 10 emails per hour per subscription
+  (and 5 per minute); this is a small-audience MVP, not a bulk email service.
+- The game requires email-code sign-in in production. A new account starts with a
+  fresh Board; anonymous progress and unfinished edits are not imported.
+- Saved Best results, tutorial state and nickname sync between devices.
+  Account-scoped local pending saves can be retried after transient API errors.
+- The signed-in-only leaderboard displays nicknames, total Best Stars and
+  competition ranks (1, 1, 3). Grades are client-reported and are not cheat-proof.
+- A player can delete their email login, sessions and game data. A cleared,
+  pseudonymous progress tombstone remains to prevent stale devices restoring data.
+- Browser sessions last 30 days or until sign-out. The bearer token is stored in
+  browser `localStorage`, so an XSS flaw could expose it. The page's Content
+  Security Policy restricts scripts and frames and permits network connections
+  only to Azure Functions hosts and local development endpoints; review that
+  policy if the API host or deployment changes.
 
-The leaderboard scans the small course-sized set of profiles, totals Best Stars,
-and ranks ties 1, 1, 3. Client-reported grades are not cheat-proof. Nicknames are
-non-unique, 2-24 ASCII letters/numbers/spaces/underscores/hyphens, beginning with a
-letter or number. No email or internal account key is returned by leaderboard APIs.
+Microsoft plans to retire ACS Email on **2028-09-30**. This implementation is
+temporary; choose and migrate to a supported email service before that date.
 
-Deleting a game profile removes achievements and leaderboard participation. A
-minimal pseudonymous tombstone/generation prevents stale clients from restoring
-deleted achievements. The separate login identity remains until an administrator
-deletes it in Entra; Entra's deleted-user recovery period is 30 days. The game has
-no tenant-wide Graph user-write permission. Identify an administrator/contact
-channel for identity-deletion requests; do not describe profile deletion as identity
-deletion.
+## Local development and validation
 
-## Local development and checks
+Install dependencies and run the local checks:
 
 ```bash
 npm ci
 npm --prefix api ci
 npm run typecheck
 npm test
+npm run test:gpu
 npm run build
 npm run build:api
-npm run dev
+az bicep build --file infra/main.bicep --stdout
 ```
 
-With no online environment settings, the Vite **development** server retains the
-original anonymous/local-storage game. A production build without complete online
-settings instead displays a configuration error and does not start gameplay.
+With no `VITE_API_URL`, `npm run dev` uses the existing anonymous/local-storage
+game for development only. A production build without the API setting fails
+closed behind the sign-in screen. To exercise online accounts locally, set
+`VITE_API_URL=http://localhost:7071/api` in ignored `.env.local`, configure the
+API as below, run `az login`, then start Vite and Azure Functions Core Tools.
+Use a development Table Storage account and ACS resource; never test against
+production player data. The local Azure CLI identity needs Table Data
+Contributor and ACS email-send permissions on those development resources.
 
-For account development, copy [`.env.example`](../.env.example) to `.env.local`,
-replace its public identifiers and use `VITE_API_URL=http://localhost:7071/api`.
-Register `http://localhost:5173/` as an SPA redirect URI. Never put secrets in Vite
-variables: they are public build-time values.
-
-For the API, create the ignored `api/local.settings.json`:
+Create ignored `api/local.settings.json` with the following shape and actual
+development values:
 
 ```json
 {
   "IsEncrypted": false,
   "Values": {
     "FUNCTIONS_WORKER_RUNTIME": "node",
-    "AUTH_ISSUER": "EXACT_WORKFORCE_TENANT_ISSUER_FROM_DISCOVERY",
-    "AUTH_JWKS_URI": "EXACT_HTTPS_JWKS_URI_FROM_DISCOVERY",
-    "AUTH_AUDIENCE": "API_APPLICATION_CLIENT_ID",
-    "AUTH_CLIENT_ID": "SPA_APPLICATION_CLIENT_ID",
-    "AUTH_SCOPE": "play",
-    "TABLE_ENDPOINT": "https://PRIVATE_ACCOUNT.table.core.windows.net",
-    "TABLE_NAME": "Players"
+    "TABLE_ENDPOINT": "https://ACCOUNT.table.core.windows.net",
+    "TABLE_NAME": "Players",
+    "ACCOUNTS_TABLE_NAME": "Accounts",
+    "AUTH_STATE_TABLE_NAME": "AuthState",
+    "AUTH_OTP_PEPPER": "GENERATE-AND-SUPPLY-A-RANDOM-SECRET-OF-AT-LEAST-32-BYTES",
+    "ACS_EMAIL_ENDPOINT": "https://RESOURCE.communication.azure.com/",
+    "ACS_EMAIL_SENDER": "ShapeMatch@SENDER-DOMAIN"
   },
   "Host": { "CORS": "http://localhost:5173" }
 }
 ```
 
-`DefaultAzureCredential` uses the developer's Azure CLI login locally and the
-assigned managed identity in Azure. The developer needs explicit Table Data
-Contributor access to the development table. Do not use production profiles for
-tests. Unit tests use an in-memory store and locally signed test tokens; they need
-no Azure account.
-
-```bash
-npm run build:api
-cd api
-func start
-```
-
-## Identity prerequisites
-
-These are administrator operations, **not** authorized by merely approving the
-application code:
-
-1. Use the existing workforce tenant associated with Azure for Students. No
-   separate customer/CIAM tenant is required, avoiding the subscription's
-   allowed-location restriction on `ciamDirectories`.
-2. As a User Administrator, enable **guest self-service sign-up via user flows**
-   in **Entra ID > External Identities > External collaboration settings**.
-3. Ensure **Email one-time passcode** is enabled as an identity provider, then
-   create a self-service sign-up user flow that offers email one-time passcodes.
-   Associate the SPA with the flow. Players enter their own address; Microsoft
-   emails the verification code and creates a guest account after successful
-   sign-up—no manual invitation is needed.
-4. Register a **SPA** and a separate **API** in the existing workforce tenant.
-   Expose a delegated `play` API scope; grant the SPA permission to request it and
-   consent as required.
-   The API audience is the API application's client ID for v2 access tokens, not
-   the full scope URI. Verify the actual token/discovery configuration before launch.
-5. From the workforce tenant's OpenID discovery document, take the exact `issuer` and
-   `jwks_uri` for API configuration. The SPA authority is
-   `https://login.microsoftonline.com/TENANT-ID`; use the actual tenant metadata,
-   not guessed issuer strings. Configure the self-service user flow for the SPA
-   exactly as provided by the Entra admin center.
-6. After the website endpoint exists, register its exact HTTPS root, including the
-   trailing slash, as the SPA redirect URI and logout return URL.
-7. Test actual code delivery, public self-registration, returning login and logout
-   with an ordinary external email. A normal `az login` does not imply the
-   User Administrator, app-registration or consent privileges required here.
-
-Official [workforce self-service sign-up guide](https://learn.microsoft.com/en-us/entra/external-id/self-service-sign-up-user-flow),
-[email one-time passcode guide](https://learn.microsoft.com/en-us/entra/external-id/one-time-passcode),
-and [External ID billing guide](https://learn.microsoft.com/en-us/entra/external-id/external-identities-pricing).
+`AUTH_OTP_PEPPER` is a secret used to derive email keys and code hashes. Generate
+a different high-entropy value for each environment and never commit or expose
+it in Vite variables. The API uses `ManagedIdentityCredential` with the configured user-assigned identity in Azure.
+Locally, Functions Development uses `DefaultAzureCredential` and Azure CLI
+credentials. Keep `.azure/deployment.parameters.local.json` ignored and
+owner-readable only; it contains the OTP pepper and budget notification address.
+Back up the OTP pepper securely: changing it would make stored email identities
+unreachable.
 
 ## Infrastructure and deployment gates
 
-[`infra/main.bicep`](../infra/main.bicep) creates two LRS storage accounts, one
-user-assigned identity, an FC1 plan/Function app, a Log Analytics workspace,
-Application Insights, RBAC assignments and a resource-group budget. It uses
-512-MB instances, a maximum of two on-demand instances, zero always-ready instances,
-30-day log retention, a best-effort 0.1 GB/day ingestion cap, sampling, and masked IPs.
-No database passwords, shared-key access, public table access, SQL server, CDN or
-custom domain are needed.
+[`infra/main.bicep`](../infra/main.bicep) creates two LRS storage accounts, three
+Tables, a user-assigned managed identity, a Flex Consumption plan and Function,
+ACS Communication and Email services, a managed sender domain, scoped RBAC,
+Application Insights, Log Analytics, and a monthly budget alert. The approved
+networking module adds a VNet, a `/27` Flex integration subnet, a separate
+private-endpoint subnet, two storage private endpoints, and two private DNS
+zones with their links and zone groups. The website account permits public
+network access for its static website while keeping blob public access and
+shared-key access disabled. The inbound API remains public; player tables and
+Function deployment artifacts remain restricted to private storage access. The
+template uses 512-MB instances,
+at most two on-demand instances, zero always-ready instances, 30-day log
+retention, and a best-effort 0.1-GB/day ingestion cap.
 
-The template's website storage initially denies public blob-container access;
-enabling the static website makes only its `$web` website endpoint anonymously
-readable. The private storage account never has a static website. Shared-key
-authentication remains disabled. Role propagation may take time: wait/retry
-authorization failures, do not enable account keys to work around them.
+These checks were completed before provisioning. Repeat them before deploying a
+new environment:
 
-Before any creation or tenant configuration:
+- The target Azure subscription and a dedicated resource group.
+- Provider registration for `Microsoft.Communication`, if required.
+- Current subscription eligibility, regional quotas, policy, budget currency and
+  alert recipients. The planned monthly budget is CHF 20; alerts are not a
+  spending cap.
+- The ACS managed-domain send limits and retirement date are acceptable.
+- Secure values for the OTP pepper, monthly budget and alert recipients.
 
-- Confirm the subscription by name/ID and Switzerland North, role-assignment
-  privileges, student-policy eligibility, regional resource/memory quotas and
-  workforce-tenant User Administrator, app-registration and consent permissions.
-- Register `Microsoft.Quota` only with approval if the quota CLI reports
-  `MissingRegistrationForResourceProvider`; that is not proof of available quota.
-- Check current prices, billing currency, grant eligibility and alert recipients.
-  `monthlyBudget` is in the **subscription billing currency**, not automatically
-  CHF. Confirm an amount no greater than the approved CHF 20 target after conversion.
-- Run local compilation (`az bicep build --file infra/main.bicep --stdout`), then
-  Azure validation/what-if with real identity parameters, and get provisioning
-  approval. Do not pass placeholder identity values.
+Compile Bicep locally before asking for provisioning approval:
 
-Keep contact emails and environment-specific parameters in an untracked local file.
-At provisioning time, create a dedicated resource group in Switzerland North and
-deploy the template at that scope. Required parameters: `authIssuer`, `authJwksUri`,
-`apiAudience`, `spaClientId`, `monthlyBudget`, `budgetContactEmails`. The optional
-`frontendOrigin` is initially empty, intentionally preventing browser API access
-until the real origin is known.
+```bash
+az bicep build --file infra/main.bicep --stdout
+```
 
-After approved provisioning, using the template's actual output names:
+Do not run `what-if` against a live resource group, provisioning or deployment
+without separate approval. Use real values rather than placeholders for any
+approved validation or deployment.
 
-1. Give the deployer the required web-storage data-plane role if not already held.
-   Use Azure login/RBAC, not a storage key.
-2. Enable the web account's static website and discover its actual endpoint:
+For the current recovery of the existing deployment, the approved
+`infra/modules/private-storage-network.bicep` module has been deployed and the
+Function integrated with `shapematch-vnet-pz6kzguf76kso/flex-integration`.
+The website storage firewall is configured to allow public network traffic for
+the public static website endpoint. Do not deploy the full root template while its
+what-if reports unrelated changes; make only scoped changes to existing
+resources.
 
-   ```bash
-   az storage blob service-properties update --account-name WEB_ACCOUNT \
-     --auth-mode login --static-website --index-document index.html
-   az storage account show --name WEB_ACCOUNT --resource-group RESOURCE_GROUP \
-     --query primaryEndpoints.web --output tsv
-   ```
+For a new environment or an approved full deployment:
 
-3. Register that root URL in the SPA registration. Redeploy the same template with
-   `frontendOrigin` set to the URL's origin **without** its trailing slash. This
-   persists the exact CORS allowlist; never use `*` as a workaround.
-4. Fill `.env.local` with the real public SPA/authority/scope/API values. Use the
-   same API identifiers as the Function settings.
-5. Build and publish the API with Node 24 and Functions Core Tools v4:
+1. Enable the website storage account's static website and allow public network
+   access to its endpoint. Keep the web and data storage accounts separate;
+   leave the private data account default-deny and keep blob public access and
+   shared-key access disabled.
+2. Set Function CORS to the exact website origin (without a trailing slash).
+   Review Bicep `what-if` before redeploying; if it shows unrelated drift, apply
+   the scoped CORS change directly rather than changing unrelated resources.
+3. Configure `VITE_API_URL` to the Function's `/api` endpoint and build/upload
+   the static site. Configure the API's non-secret settings from the Bicep
+   outputs; supply the OTP pepper securely at deployment time.
+4. Build and publish the API with Node.js 24 and Functions Core Tools v4. Include
+   runtime dependencies; do not publish only the entry file. For a locally
+   built package, zip `api/host.json`, `api/package.json`, `api/node_modules`,
+   and `api/dist` at the archive root before running
+   `az functionapp deployment source config-zip`.
+   Flex deployment staging may require a temporary storage-network exception;
+   obtain separate approval, preserve RBAC and shared-key restrictions, and
+   restore the firewall immediately after deployment.
+5. Verify an unauthenticated `GET /api/profile` returns 401, then complete the
+   launch acceptance checklist in the deployment plan with real email accounts.
+   A successful upload or page HTTP 200 is not launch verification.
 
-   ```bash
-   npm --prefix api ci
-   npm run build:api
-   # Keep runtime dependencies included; --no-build disables remote rebuild.
-   cd api
-   func azure functionapp publish FUNCTION_APP --no-build
-   cd ..
-   npm run build
-   az storage blob upload-batch --account-name WEB_ACCOUNT --auth-mode login \
-     --destination '$web' --source dist --overwrite
-   ```
+## Cost and shutdown
 
-   The API's compiled `dist/` contains the shared account/progression/Task modules.
-   Its runtime `node_modules` must be included; do not publish only the entry file
-   or request a remote TypeScript rebuild without the parent sources.
-6. Verify an unauthenticated `GET API_URL/profile` returns **401**, then perform
-   the complete launch acceptance checks in the deployment plan with two real
-   accounts. A successful upload or an HTML 200 alone is not launch verification.
-
-## Costs and shutdown
-
-As checked on 2026-12-09, the Azure retail API lists Switzerland North Flex
-on-demand execution at USD 0.000037/GB-second and USD 0.000004/10 executions before
-applicable grants. Standard LRS Tables lists USD 0.0812/GB-month and roughly
-USD 0.00036-0.000396/10,000 operations. These are unit prices, not a monthly quote.
-Include website/Functions blob storage, operations, data transfer, logs, any
-identity overages and currency/tax effects. No continuously allocated server is
-required, but storage is not free just because compute scales to zero.
-
-For illustration, 100,000 API requests at 512 MB and one second each cost about
-USD 1.89 in execution/request charges **before** grants, plus storage, logs and
-transfer. Real duration and traffic must be measured. Microsoft Entra External ID
-has a free MAU tier for guest users; verify the current 50,000-MAU allowance and
-subscription billing linkage before launch.
+The plan targets a CHF 20 monthly alert budget. Flex Consumption can scale to
+zero, but storage, Tables, logs, network transfer and email delivery may still
+cost money. Retail unit prices and Azure for Students credits change; recheck
+current pricing and billing currency before provisioning. ACS Email charges per
+email and transferred data in addition to the provider's send limit.
 
 Budget notifications are delayed alerts, not a kill switch. Ingestion caps can
-overshoot and do not limit compute/storage/network charges. Monitor the dedicated
-resource group's actual cost after launch.
+overshoot and do not limit compute, storage or network charges. Monitor the
+dedicated resource group's actual cost after launch.
 
-To pause gameplay, stop the Function and disable the public static website;
-storage/log retention can still incur charges. To stop ongoing resource charges,
-review and delete **only the dedicated Shape Match resource group**, with explicit
-confirmation and a backup/export decision. This does not remove player guest
-accounts from the shared workforce directory; have an administrator review and
-remove those separately if needed. Do not delete the shared tenant or unrelated
-resources.
+To pause gameplay, stop the Function and disable the public static website.
+Storage and log retention can continue to incur charges. To stop ongoing
+resource charges, review and delete only the dedicated Shape Match resource
+group, with explicit confirmation and a backup/export decision.

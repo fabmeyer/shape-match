@@ -25,10 +25,10 @@ so make only scoped changes to existing resources and do not apply
 `infra/main.bicep` until that drift has been resolved.
 
 The `rg-shape-match` resources are in Switzerland North; Swiss-only data
-residency is not required. Both storage accounts have shared-key access disabled.
-The private data account stays default-deny. The website account allows public
-network traffic for its static website endpoint; blob public access stays
-disabled, and only the static website content is intentionally anonymous.
+residency is not required. The private data account stays default-deny. The
+website and separate deployment-package accounts allow public network traffic;
+all three disable shared keys and anonymous Blob access. Only the static
+website content is intentionally anonymous.
 
 ## Architecture and account behavior
 
@@ -117,7 +117,7 @@ unreachable.
 
 ## Infrastructure and deployment gates
 
-[`infra/main.bicep`](../infra/main.bicep) creates two LRS storage accounts, three
+[`infra/main.bicep`](../infra/main.bicep) defines three LRS storage accounts, three
 Tables, a user-assigned managed identity, a Flex Consumption plan and Function,
 ACS Communication and Email services, a managed sender domain, scoped RBAC,
 Application Insights, Log Analytics, and a monthly budget alert. The approved
@@ -125,9 +125,9 @@ networking module adds a VNet, a `/27` Flex integration subnet, a separate
 private-endpoint subnet, two storage private endpoints, and two private DNS
 zones with their links and zone groups. The website account permits public
 network access for its static website while keeping blob public access and
-shared-key access disabled. The inbound API remains public; player tables and
-Function deployment artifacts remain restricted to private storage access. The
-template uses 512-MB instances,
+shared-key access disabled. The inbound API remains public; player tables stay
+behind private storage access, while the separate Function package account
+permits network access but requires identity authorization. The template uses 512-MB instances,
 at most two on-demand instances, zero always-ready instances, 30-day log
 retention, and a best-effort 0.1-GB/day ingestion cap.
 
@@ -177,12 +177,39 @@ For a new environment or an approved full deployment:
    built package, zip `api/host.json`, `api/package.json`, `api/node_modules`,
    and `api/dist` at the archive root before running
    `az functionapp deployment source config-zip`.
-   Flex deployment staging may require a temporary storage-network exception;
-   obtain separate approval, preserve RBAC and shared-key restrictions, and
-   restore the firewall immediately after deployment.
+   The existing Function uses the separate package account; do not open the
+   private player-data firewall for deployment.
 5. Verify an unauthenticated `GET /api/profile` returns 401, then complete the
    launch acceptance checklist in the deployment plan with real email accounts.
    A successful upload or page HTTP 200 is not launch verification.
+
+## Manual GitHub deployment
+
+The `Deploy to Azure` GitHub Actions workflow is manually triggered from `main`
+using **Actions → Deploy to Azure → Run workflow**. It tests and builds the
+frontend and API, then deploys the Function before publishing versioned website
+assets and the index. The `production` GitHub environment must restrict
+deployment branches to `main`. Its Azure federated identity is scoped to the
+Function and the website and package containers; it has no player-data roles.
+
+The workflow requires these GitHub Actions repository variables:
+
+- `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` for OIDC.
+- `AZURE_RESOURCE_GROUP`, `AZURE_FUNCTION_APP`, and `AZURE_FUNCTION_API_URL`.
+- `AZURE_WEBSITE_STORAGE` and `AZURE_WEBSITE_URL`.
+
+The Function now uses a separate identity-authorized package account with
+public network access; player-data storage stays default-deny. A direct API
+deployment has succeeded with this configuration, but the GitHub workflow
+itself still needs a successful run after it is merged to `main`.
+Infrastructure changes remain separate from application deployment.
+
+If a package-location change needs to be rolled back, restore the previous
+container with `az functionapp deployment config set`, using the prior storage
+account `datapz6kzguf76kso`, container `function-releases`, and existing
+user-assigned Function identity. The old container is retained. Verify API
+health and the data firewall afterward; do not delete the old package or
+open the private firewall as part of rollback.
 
 ## Cost and shutdown
 

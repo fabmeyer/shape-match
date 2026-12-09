@@ -61,6 +61,9 @@ website content is intentionally anonymous.
 
 Microsoft plans to retire ACS Email on **2028-09-30**. This implementation is
 temporary; choose and migrate to a supported email service before that date.
+Sign-in emails link to the current public website URL in
+[`api/emailSender.ts`](../api/emailSender.ts); update that link if the website
+address changes.
 
 ## Local development and validation
 

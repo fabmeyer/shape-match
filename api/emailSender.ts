@@ -19,7 +19,7 @@ export class CommunicationEmailSender implements EmailSender {
       recipients: { to: [{ address }] },
       content: {
         subject: 'Your Shape Match sign-in code',
-        plainText: `Your Shape Match sign-in code is ${code}. It expires in 10 minutes. If you did not request it, you can ignore this email.`,
+        plainText: `Your Shape Match sign-in code is ${code}. It expires in 10 minutes. If you did not request it, you can ignore this email.\n\nVisit https://webpz6kzguf76kso.z1.web.core.windows.net/ to sign in.\n\nGreetings,\nShapeMatch GmbH`,
       },
     });
     const result = await poller.pollUntilDone();

@@ -2,6 +2,7 @@ import { getPoint, getWeight, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './
 import { POINT_LIMIT } from './pointDrag.ts';
 import { sameLayout, type Tools } from './target.ts';
 import { targetBounds } from './targetPreview.ts';
+import { compareParameterNets } from './parameterComparison.ts';
 
 export type Hint =
   | { kind: 'point'; index: number; axis: 0 | 1 | 2; direction: 'increase' | 'decrease' }
@@ -10,7 +11,9 @@ export type Hint =
 export type HintResult = { kind: 'unavailable' } | { kind: 'none' } | Hint;
 
 export function findHint(learner: ControlNet, target: ControlNet, tools: Tools): HintResult {
-  if (!sameLayout(learner, target)) return { kind: 'unavailable' };
+  if (!sameLayout(learner, target) || compareParameterNets(learner, target).kind === 'not comparable') {
+    return { kind: 'unavailable' };
+  }
   const scale = 2 * targetBounds(target).radius;
   let best: HintResult = { kind: 'none' };
   let largest = 1e-5;

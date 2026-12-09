@@ -131,7 +131,7 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 | # | Shape | Construction | Points, degree | What it teaches |
 | --- | --- | --- | --- | --- |
 | 1 | leaf | open patch: edge, vein, edge | 3×5, 2×3 | local support |
-| 2 | tent | extrusion of a triangle, open ends | 4×2, 1×1 | degree 1 = straight edges, sharp corners |
+| 2 | tent | extrusion of a triangle, closed ends | 4×4, 1×1 | degree 1 = straight edges, sharp corners |
 | 3 | star | extrusion of a star polygon | 11×4, 1×1 | many points together |
 | 4 | ball | revolution of a half circle | 9×5, 2×2 | weights: only √2/2 makes it round |
 | 5 | vase | revolution, cubic profile | 9×5, 2×3 | reshape the profile, the circle stays exact |

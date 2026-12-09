@@ -66,15 +66,13 @@ export function revolve(profile: ProfilePoint[], q: number, knotsV = clampedUnif
 
 // pushes a closed profile in the xz-plane (first point = last point) along y from -depth/2 to +depth/2
 // rows: back cap (all points at the centre), back profile, front profile, front cap. v has degree 1
-// caps = false leaves both ends open: only the two profile rows, no hidden point in the middle of an end
-function extrude(profile: [number, number][], p: number, knotsU: number[], depth: number, caps = true): ControlNet {
+function extrude(profile: [number, number][], p: number, knotsU: number[], depth: number): ControlNet {
   const n = profile.length - 1; // the last point repeats the first
   const cx = profile.slice(0, n).reduce((s, [x]) => s + x, 0) / n;
   const cz = profile.slice(0, n).reduce((s, [, z]) => s + z, 0) / n;
   const row = (y: number, cap: boolean): WPoint[] =>
     profile.map(([x, z]) => (cap ? { x: cx, y, z: cz, w: 1 } : { x, y, z, w: 1 }));
   const h = depth / 2;
-  if (!caps) return makeNet([row(-h, false), row(h, false)], p, 1, knotsU, [0, 0, 1, 1]);
   return makeNet([row(-h, true), row(-h, false), row(h, false), row(h, true)], p, 1, knotsU, [0, 0, 1 / 3, 2 / 3, 1, 1]);
 }
 
@@ -122,11 +120,10 @@ function leafNet(vein: number): ControlNet {
 const leaf = () => leafNet(LEAF_VEIN);
 
 // 2 · tent: a triangle pushed along y; degree 1 gives straight edges and sharp corners
-// open at both ends like a tunnel tent: 4 x 2 control points, every one of them a corner the learner can see
-// (a closed end would need a centre point that can sit anywhere in the end face, which the grader can't see)
+// both triangular ends are closed with a collapsed row at the centre of the profile
 function tent(): ControlNet {
   const profile: [number, number][] = [[-0.9, 0], [0.9, 0], [0, 1.1], [-0.9, 0]];
-  return extrude(profile, 1, clampedUniformKnots(profile.length, 1), 1.6, false);
+  return extrude(profile, 1, clampedUniformKnots(profile.length, 1), 1.6);
 }
 
 // 3 · star: a five-pointed star, still degree 1, but 10 corners
@@ -270,7 +267,7 @@ export function car(wheelDepth = 1): ControlNet {
 export function allShapes(): Shape[] {
   return [
     { id: 'leaf', order: 'A leaf for a brooch', construction: 'open patch', concept: 'local support: lower the middle vein, the edge stays flat', difficulty: 1, net: leaf(), start: leafNet(0) },
-    { id: 'tent', order: 'A tent for a toy camp', construction: 'extrusion, degree 1, open ends', concept: 'degree 1 = straight edges and sharp corners', difficulty: 2, net: tent() },
+    { id: 'tent', order: 'A tent for a toy camp', construction: 'extrusion, degree 1', concept: 'degree 1 = straight edges and sharp corners', difficulty: 2, net: tent() },
     { id: 'star', order: 'A star for the Christmas tree', construction: 'extrusion, degree 1', concept: 'many control points together (superposition)', difficulty: 3, net: star() },
     { id: 'ball', order: 'A perfectly round ball', construction: 'revolution', concept: 'weights: only √2/2 makes the circle exact', difficulty: 4, net: ball() },
     { id: 'vase', order: 'A vase for flowers', construction: 'revolution, cubic profile', concept: 'reshape the profile, the circle stays exact', difficulty: 5, net: vase() },

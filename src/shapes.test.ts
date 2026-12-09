@@ -29,6 +29,22 @@ describe('shape library', () => {
   });
 });
 
+describe('tent', () => {
+  const tent = shapes.find((s) => s.id === 'tent')!.net;
+
+  it('fills both triangular ends while keeping their outline', () => {
+    for (const [v, y] of [[1 / 6, -0.8], [5 / 6, 0.8]]) {
+      const [x, actualY, z] = evaluate(tent, 1 / 6, v).point;
+      expect(x).toBeCloseTo(0, 6);
+      expect(actualY).toBeCloseTo(y, 6);
+      expect(z).toBeGreaterThan(0);
+      expect(z).toBeLessThan(1.1);
+    }
+    expect(evaluate(tent, 1 / 3, 0.5).point[0]).toBeCloseTo(0.9, 6);
+    expect(evaluate(tent, 2 / 3, 0.5).point[2]).toBeCloseTo(1.1, 6);
+  });
+});
+
 describe('cup', () => {
   const cup = shapes.find((s) => s.id === 'cup')!.net;
 

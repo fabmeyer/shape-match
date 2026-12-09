@@ -169,10 +169,18 @@ describe('pairedDistance (the same grid point on both surfaces)', () => {
     expect(pairedDistance(house.target, learner, RES).rms).toBeGreaterThan(0.01);
   });
 
-  it('pairs every point of the Tent: no hidden cap point, so a correct Tent is exactly 0', () => {
+  it('counts a correct Tent with its cap points elsewhere as off', () => {
     const tent = allTasks().find((t) => t.id === 'tent')!;
-    expect(tent.target.countV).toBe(2);
-    expect(pairedDistance(tent.target, cloneNet(tent.target), RES).rms).toBe(0);
+    const learner = cloneNet(tent.target);
+    for (const j of [0, learner.countV - 1]) {
+      for (let i = 0; i < learner.countU; i++) {
+        const k = j * learner.countU + i;
+        const [x, y, z] = getPoint(learner, k);
+        setPoint(learner, k, [x + 0.2, y, z]);
+      }
+    }
+    expect(shapeDistance(tent.target, learner, { res: RES }).rms).toBeLessThan(1e-9);
+    expect(pairedDistance(tent.target, learner, RES).rms).toBeGreaterThan(0.01);
   });
 
   it('pairs a surface with inserted knots with the original: the same (u, v), distance 0', () => {

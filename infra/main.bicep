@@ -103,6 +103,15 @@ module data 'br/public:avm/res/storage/storage-account:0.33.4' = {
   }
 }
 
+module deploymentPipeline './modules/deployment-pipeline.bicep' = {
+  name: 'deployment-pipeline'
+  params: {
+    location: location
+    prefix: prefix
+  }
+  dependsOn: [identity]
+}
+
 module privateStorageNetwork './modules/private-storage-network.bicep' = {
  name: 'private-storage-network'
  params: {
@@ -222,7 +231,7 @@ module api 'br/public:avm/res/web/site:0.24.1' = {
       deployment: {
         storage: {
           type: 'blobContainer'
-          value: '${data.outputs.serviceEndpoints.blob}${packageContainer}'
+          value: deploymentPipeline.outputs.packageContainerUrl
           authentication: {
             type: 'UserAssignedIdentity'
             userAssignedIdentityResourceId: identity.outputs.resourceId
@@ -263,6 +272,14 @@ module api 'br/public:avm/res/web/site:0.24.1' = {
     }]
     tags: tags
   }
+}
+
+module deploymentAccess './modules/deployment-access.bicep' = {
+  name: 'deployment-access'
+  params: {
+    prefix: prefix
+  }
+  dependsOn: [api, website, deploymentPipeline]
 }
 
 resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {

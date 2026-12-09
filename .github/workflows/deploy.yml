@@ -1,0 +1,116 @@
+name: Deploy to Azure
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "Production deployments must run from main." >&2
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix api ci
+      - name: Test
+        run: |
+          npm run typecheck
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:gpu -- src/accounts.gpu.test.ts
+      - name: Build frontend and API
+        env:
+          VITE_API_URL: ${{ vars.AZURE_FUNCTION_API_URL }}
+        run: |
+          test -n "$VITE_API_URL"
+          npm run build
+          npm run build:api
+          npm --prefix api prune --omit=dev
+          (cd api && zip -rq ../function.zip host.json package.json node_modules dist)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: production-build
+          path: |
+            dist/
+            function.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      FUNCTION_APP: ${{ vars.AZURE_FUNCTION_APP }}
+      FUNCTION_API_URL: ${{ vars.AZURE_FUNCTION_API_URL }}
+      WEBSITE_ACCOUNT: ${{ vars.AZURE_WEBSITE_STORAGE }}
+      WEBSITE_URL: ${{ vars.AZURE_WEBSITE_URL }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: production-build
+          path: release
+      - name: Authenticate to Azure
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy API
+        run: |
+          set -euo pipefail
+          : "${RESOURCE_GROUP:?Missing AZURE_RESOURCE_GROUP}"
+          : "${FUNCTION_APP:?Missing AZURE_FUNCTION_APP}"
+          : "${FUNCTION_API_URL:?Missing AZURE_FUNCTION_API_URL}"
+          az functionapp deployment source config-zip \
+            --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP" \
+            --src release/function.zip --build-remote false --timeout 600 --output none
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --max-time 30 --output /dev/null \
+              --write-out '%{http_code}' "$FUNCTION_API_URL/profile") || status=000
+            if [ "$status" = 401 ]; then exit 0; fi
+            echo "API health check returned $status (attempt $attempt/5)." >&2
+            sleep 10
+          done
+          exit 1
+      - name: Publish website
+        run: |
+          set -euo pipefail
+          : "${WEBSITE_ACCOUNT:?Missing AZURE_WEBSITE_STORAGE}"
+          : "${WEBSITE_URL:?Missing AZURE_WEBSITE_URL}"
+          az storage blob upload-batch --account-name "$WEBSITE_ACCOUNT" --auth-mode login \
+            --source release/dist/assets --destination '$web' --destination-path assets \
+            --overwrite true --no-progress --output none
+          az storage blob upload --account-name "$WEBSITE_ACCOUNT" --auth-mode login \
+            --container-name '$web' --name lilita-one-OFL.txt --file release/dist/lilita-one-OFL.txt \
+            --content-type 'text/plain; charset=utf-8' --overwrite true --no-progress --output none
+          az storage blob upload --account-name "$WEBSITE_ACCOUNT" --auth-mode login \
+            --container-name '$web' --name index.html --file release/dist/index.html \
+            --content-type 'text/html; charset=utf-8' --content-cache-control no-cache \
+            --overwrite true --no-progress --output none
+          curl --fail --silent --show-error --max-time 30 --output /dev/null "$WEBSITE_URL"

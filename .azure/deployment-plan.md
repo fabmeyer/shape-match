@@ -2,6 +2,33 @@
 
 Status: Validated
 
+## Manual GitHub deployment preparation
+
+The user approved a manually triggered GitHub deployment for both the frontend
+and API, using a separate package-storage account instead of opening the player
+data firewall. Provision an identity-authorized package container and a separate
+GitHub OIDC deployment identity with resource-scoped roles. Keep player storage
+default-deny, keep shared keys and anonymous Blob access disabled, and restrict
+production runs to `main`. Build and test before deploying; upload versioned
+frontend assets before the index. Switching the Function package location may
+briefly interrupt service and must be validated and tested with rollback to the
+existing location available. The user approved one production deployment test.
+The `deployment-pipeline.bicep` and `deployment-access.bicep` modules were
+validated and deployed separately; the root template remains unapplied because
+its unrelated drift is unresolved.
+
+On 2026-12-09, the `production` GitHub environment was verified to allow only
+`main`. The package account, managed identity, federated credential, scoped
+roles, and GitHub variables were configured. The Function package location was
+changed using `az functionapp deployment config set`, and the approved direct
+API deployment succeeded using `config-zip`. The original private package
+container remains available for rollback. Runtime, scaling, identity, VNet
+integration, and the app-settings fingerprint were unchanged. The private data
+firewall remains default-deny; unauthenticated and invalid-token profile calls
+returned 401, CORS preflight returned 204 with the website origin, and the
+website returned 200. No sign-in email was sent. The workflow itself is not
+verified until it is merged to `main` and run on GitHub.
+
 The user approved replacing the original Entra/MSAL flow with an app-managed
 email-code flow sent through Azure Communication Services (ACS) Email using an
 Azure-managed sender domain. The user accepted the provider's 10-email/hour cap
@@ -102,6 +129,10 @@ Bicep at `infra/main.bicep`, deployed at resource-group scope with Azure CLI.
 
 ## All validation checks pass
 
+- [x] Manual deployment setup: scoped package-storage and identity validation,
+      Bicep lint, policy review, workflow validation, build and role review.
+- [x] Validate and preview the deployment-access module. Repeat validation
+      after its identity exists before applying the access roles.
 - [x] Core validation (Azure CLI/authentication, Bicep build, target-group
       validation, and scoped network-module what-if review).
 - [x] Bicep linting (`az bicep lint --file infra/main.bicep`).
@@ -174,6 +205,33 @@ Bicep at `infra/main.bicep`, deployed at resource-group scope with Azure CLI.
 
 ## Section 7: Validation Proof
 
+- 2026-12-09T19:58+01:00: scoped package and access modules deployed
+  successfully. The access module passed validation again after identity
+  creation. Live role listings confirmed Blob Data Contributor for the runtime
+  on the package account and for the GitHub identity on the package and
+  website containers, plus Website Contributor on the Function. The GitHub
+  identity had no player-data roles. Package-account shared keys and anonymous
+  Blob access are disabled; the player-data account remains default-deny.
+- 2026-12-09T19:51:48+01:00, manual deployment preparation: the Bicep validation
+  helper (`validate-deployment.sh --scope group`) passed for each
+  scoped module. The package module preview creates the package account,
+  container, GitHub identity, federation and package roles, with no modifications
+  or deletes. The access module preview creates the website-container and
+  Function role assignments. Revalidate it after identity creation.
+- Root and scoped Bicep lint and workflow actionlint passed. Node 24.23.0
+  typechecks, 250 unit tests, six account browser tests, and both production
+  builds passed. Live Function configuration specifies Node 24, supported on
+  Flex Consumption; both package engine constraints allow it.
+- The production GitHub environment was created and read back with custom
+  branch policies enabled and exactly one allowed branch, `main`.
+- Policy review found the same inherited MFA, region restriction, and Security
+  Center audit policies described below. Switzerland North is permitted.
+- Static role review: the Function runtime identity receives Blob Data
+  Contributor on the dedicated package account; the GitHub identity receives
+  Blob Data Contributor on the package and website containers and Website
+  Contributor on the single Function App. Website Contributor permits broad
+  modifications to that Function. Verify the actual assignments and propagation
+  after deployment. No GitHub identity role is granted on player-data storage.
 - `az account show --query "{subscriptionName:name,state:state}"`: Azure for
   Students, Enabled.
 - `az provider show --namespace Microsoft.Communication --query registrationState`:

@@ -56,7 +56,8 @@ disabled, and only the static website content is intentionally anonymous.
   browser `localStorage`, so an XSS flaw could expose it. The page's Content
   Security Policy restricts scripts and frames and permits network connections
   only to Azure Functions hosts and local development endpoints; review that
-  policy if the API host or deployment changes.
+  policy if the API host or deployment changes. The game font is bundled locally
+  so the dynamically loaded stylesheet works without third-party font access.
 
 Microsoft plans to retire ACS Email on **2028-09-30**. This implementation is
 temporary; choose and migrate to a supported email service before that date.

@@ -22,6 +22,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
     "wgpu-matrix": "^3.4.0"
   },
   "engines": {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import appHtml from '../index.html?raw';
 
 const api = 'https://accounts.example.invalid/api';
 const sessionKey = 'shape-match/auth-session/v1';
@@ -38,6 +39,33 @@ afterEach(async () => {
 });
 
 describe('online account bootstrap', () => {
+  it('loads the game stylesheet under the production content security policy', async () => {
+    const policy = new DOMParser().parseFromString(appHtml, 'text/html')
+      .querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')!.content;
+    const frame = document.createElement('iframe');
+    frame.srcdoc = '<!doctype html><html><head></head><body></body></html>';
+    document.body.append(frame);
+    try {
+      await new Promise<void>((resolve) => { frame.onload = () => resolve(); });
+      const doc = frame.contentDocument!;
+      const csp = doc.createElement('meta');
+      csp.httpEquiv = 'Content-Security-Policy';
+      csp.content = policy;
+      doc.head.append(csp);
+      const stylesheet = doc.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = '/src/game.css';
+      const loaded = new Promise<boolean>((resolve) => {
+        stylesheet.onload = () => resolve(true);
+        stylesheet.onerror = () => resolve(false);
+      });
+      doc.head.append(stylesheet);
+      expect(await loaded).toBe(true);
+    } finally {
+      frame.remove();
+    }
+  });
+
   it('requires email-code sign-in before initializing gameplay', async () => {
     const { startAccountApp } = await import('./accounts.ts');
     await startAccountApp();

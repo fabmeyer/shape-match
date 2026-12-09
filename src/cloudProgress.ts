@@ -21,7 +21,7 @@ export class CloudProgress implements ProgressStorage {
     private storage: CacheStorage | null,
     private key: string,
     private save: Save,
-    private status: (message: string) => void,
+    private status: (message: string, hasError: boolean) => void,
   ) {
     this.profile = remote;
     try {
@@ -101,8 +101,11 @@ export class CloudProgress implements ProgressStorage {
     this.report(this.dirty ? 'Not synced yet.' : 'Cloud progress loaded.');
   }
 
-  private report(text: string): void {
-    this.status([text, this.cacheError, this.cacheReadError].filter(Boolean).join(' '));
+  private report(text: string, hasError = false): void {
+    this.status(
+      [text, this.cacheError, this.cacheReadError].filter(Boolean).join(' '),
+      hasError || !!this.cacheError || !!this.cacheReadError,
+    );
   }
 
   private async sync(): Promise<void> {
@@ -124,7 +127,7 @@ export class CloudProgress implements ProgressStorage {
       }
       if (!this.stopped) this.report('Progress synced.');
     } catch (error) {
-      this.report(`Not synced: ${message(error)} Your pending saves will be retried.`);
+      this.report(`Not synced: ${message(error)} Your pending saves will be retried.`, true);
     }
   }
 }

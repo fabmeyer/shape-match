@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import appHtml from '../index.html?raw';
 
 const api = 'https://accounts.example.invalid/api';
@@ -135,6 +136,50 @@ describe('online account bootstrap', () => {
     expect(document.body.classList.contains('account-locked')).toBe(false);
     expect(JSON.parse(localStorage.getItem(sessionKey)!).token).toBe(token);
     expect(JSON.parse(localStorage.getItem(sessionKey)!).expiresAt).toBe(expiresAt);
+    const menu = document.querySelector<HTMLDetailsElement>('#accountMenu')!;
+    const feedback = document.querySelector<HTMLAnchorElement>('#accountFeedback')!;
+    expect(menu.open).toBe(false);
+    expect(feedback.checkVisibility()).toBe(false);
+    menu.querySelector('summary')!.click();
+    expect(menu.open).toBe(true);
+    expect(feedback.checkVisibility()).toBe(true);
+    expect(feedback.href).toBe('https://forms.cloud.microsoft/e/C2qKgRMjAs');
+    expect(feedback.target).toBe('_blank');
+    expect(feedback.relList.contains('noopener')).toBe(true);
+    expect(feedback.relList.contains('noreferrer')).toBe(true);
+    menu.querySelector('summary')!.click();
+    expect(menu.open).toBe(false);
+    menu.querySelector('summary')!.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(menu.open).toBe(true);
+    await userEvent.keyboard('{Enter}');
+    expect(menu.open).toBe(false);
+  });
+
+  it('opens the user menu when a background sync fails', async () => {
+    localStorage.setItem(sessionKey, JSON.stringify({
+      token: 'w'.repeat(43), expiresAt: Date.now() + 60_000, cacheKey: 'd'.repeat(64),
+    }));
+    let finishSave!: (response: Response) => void;
+    const saveResult = new Promise<Response>((resolve) => { finishSave = resolve; });
+    const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'PUT' ? saveResult : new Response(JSON.stringify(profile)));
+    vi.stubGlobal('fetch', fetch);
+
+    const { startAccountApp } = await import('./accounts.ts');
+    await startAccountApp();
+    const menu = document.querySelector<HTMLDetailsElement>('#accountMenu')!;
+    const summary = menu.querySelector('summary')!;
+    summary.click();
+    document.querySelector<HTMLButtonElement>('#accountRetry')!.click();
+    summary.click();
+    expect(menu.open).toBe(false);
+
+    finishSave(new Response(JSON.stringify({ message: 'Unavailable' }), { status: 503 }));
+    await vi.waitFor(() => {
+      expect(menu.open).toBe(true);
+      expect(document.getElementById('accountSync')!.textContent).toContain('Not synced');
+    });
   });
 
   it('reuses an unexpired saved session without requesting another code', async () => {

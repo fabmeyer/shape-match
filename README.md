@@ -45,6 +45,8 @@ node scripts/experiments.ts   # experiments E1 and E2 -> docs/experiments/, writ
 The approved design for [#46](https://github.com/fabmeyer/shape-match/issues/46) adds
 public self-registration with email-code login, cloud-saved Board progress and a
 signed-in leaderboard.
+Signed-in players can open the **User menu** for account controls and **Send
+feedback**, which opens a Microsoft Form in a new tab.
 See [deployment instructions](docs/DEPLOYMENT.md) and
 [ADR 0003](docs/adr/0003-online-accounts-and-deployment.md). **Not deployed yet.**
 Production requires the online settings in [`.env.example`](.env.example);

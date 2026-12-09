@@ -106,26 +106,38 @@ async function connectSession(
   const bar = document.createElement('section');
   bar.id = 'accountBar';
   bar.setAttribute('aria-label', 'Account');
-  bar.innerHTML = `<strong id="accountName"></strong>
-    <button id="accountRetry">Sync now / retry</button>
-    <button id="accountLeaders">Leaderboard</button>
-    <button id="accountLogout">Sign out</button>
-    <button id="accountDelete">Delete my account</button>
-    <p id="accountSync" role="status" aria-live="polite"></p>`;
+  bar.innerHTML = `<details id="accountMenu">
+    <summary>User menu: <strong id="accountName"></strong></summary>
+    <div class="account-menu-items">
+      <button id="accountRetry">Sync now / retry</button>
+      <button id="accountLeaders">Leaderboard</button>
+      <a id="accountFeedback" href="https://forms.cloud.microsoft/e/C2qKgRMjAs" target="_blank" rel="noopener noreferrer" aria-label="Send feedback (opens Microsoft Forms in a new tab)">Send feedback</a>
+      <button id="accountLogout">Sign out</button>
+      <button id="accountDelete">Delete my account</button>
+      <p id="accountSync" role="status" aria-live="polite"></p>
+    </div>
+  </details>`;
   const dialog = document.createElement('dialog');
   dialog.id = 'accountDialog';
   dialog.innerHTML = '<h2>Leaderboard</h2><p id="leaderStatus" role="status"></p><table><thead><tr><th>Rank</th><th>Player</th><th>Stars</th></tr></thead><tbody></tbody></table><button>Close</button>';
   dialog.querySelector('button')!.onclick = () => dialog.close();
   document.body.append(bar, dialog);
   const syncStatus = bar.querySelector<HTMLElement>('#accountSync')!;
+  const menu = bar.querySelector<HTMLDetailsElement>('#accountMenu')!;
   const cloud = new CloudProgress(
     profile, levels, storage, progressCacheKey(session),
     async (update) => parseProfile(await request('profile', 'PUT', update), levels),
-    (message) => { syncStatus.textContent = message; },
+    (message, hasError) => {
+      syncStatus.textContent = message;
+      if (hasError) menu.open = true;
+    },
   );
   setAccountSession(cloud);
   bar.querySelector<HTMLElement>('#accountName')!.textContent = cloud.nickname;
-  if (storageWarning) syncStatus.textContent = storageWarning;
+  if (storageWarning) {
+    syncStatus.textContent = storageWarning;
+    menu.open = true;
+  }
   bar.querySelector<HTMLButtonElement>('#accountRetry')!.onclick = () => { void cloud.flush(true); };
 
   const onlineHandler = () => { void cloud.flush(); };

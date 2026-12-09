@@ -48,9 +48,11 @@ describe('tutorial and game flow', () => {
     root.querySelector<HTMLElement>('#tutorialTitle')!.textContent = 'A tutorial step';
     root.querySelector<HTMLElement>('#tutorialText')!.textContent =
       'Follow the instructions to explore the surface and continue with the tutorial. '.repeat(5);
-    root.insertAdjacentHTML('beforeend', `<section id="accountBar"><strong>Player</strong>
-      <button>Sync now / retry</button><button>Leaderboard</button><button>Sign out</button>
-      <button>Delete my account</button><p id="accountSync">Your progress is synchronized.</p></section>`);
+    root.insertAdjacentHTML('beforeend', `<section id="accountBar"><details id="accountMenu" open>
+      <summary>User menu: <strong>Player</strong></summary><div class="account-menu-items">
+      <button>Sync now / retry</button><button>Leaderboard</button><a>Send feedback</a><button>Sign out</button>
+      <button>Delete my account</button><p id="accountSync">Your progress is synchronized.</p>
+      </div></details></section>`);
     const bar = root.querySelector<HTMLElement>('#accountBar')!;
     const originalWidth = window.innerWidth;
     const originalHeight = window.innerHeight;

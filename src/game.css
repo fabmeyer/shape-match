@@ -191,8 +191,8 @@
 }
 
 .tutorial {
-  position: fixed; z-index: 10; bottom: 18px; left: 18px;
-  width: min(340px, max(180px, calc(100vw - 366px))); max-height: 55vh; overflow-y: auto;
+  position: fixed; z-index: 10; bottom: 18px; left: 50%; transform: translateX(-50%);
+  width: min(340px, calc(100vw - 32px)); max-height: 55vh; overflow-y: auto;
   box-sizing: border-box; padding: 16px; border: 1px solid #6c93dc; border-radius: 12px;
   color: #e6e8ec; background: #1e2027f2; box-shadow: 0 8px 24px #0008;
 }

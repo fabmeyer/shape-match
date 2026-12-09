@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { Game } from './game.ts';
 import { allTasks } from './target.ts';
 import { getPoint } from './controlNet.ts';
 import { prepareAttempt } from './attempt.ts';
 import { Tutorial } from './tutorial.ts';
 import type { ProgressStorage } from './progress.ts';
+import './accounts.css';
 
 function fixture() {
   const root = document.createElement('div');
@@ -37,6 +39,39 @@ afterEach(() => {
 });
 
 describe('tutorial and game flow', () => {
+  it('keeps the centered bottom tutorial clear of player controls', async () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    const tutorial = root.querySelector<HTMLElement>('#tutorial')!;
+    tutorial.className = 'tutorial';
+    tutorial.hidden = false;
+    root.querySelector<HTMLElement>('#tutorialTitle')!.textContent = 'A tutorial step';
+    root.querySelector<HTMLElement>('#tutorialText')!.textContent =
+      'Follow the instructions to explore the surface and continue with the tutorial. '.repeat(5);
+    root.insertAdjacentHTML('beforeend', `<section id="accountBar"><strong>Player</strong>
+      <button>Sync now / retry</button><button>Leaderboard</button><button>Sign out</button>
+      <button>Delete my account</button><p id="accountSync">Your progress is synchronized.</p></section>`);
+    const bar = root.querySelector<HTMLElement>('#accountBar')!;
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    try {
+      for (const [width, height] of [[1280, 720], [800, 600], [600, 480], [320, 480], [320, 240]]) {
+        await page.viewport(width, height);
+        const panel = tutorial.getBoundingClientRect();
+        const account = bar.getBoundingClientRect();
+        expect(panel.left + panel.width / 2).toBeCloseTo(window.innerWidth / 2);
+        expect(window.innerHeight - panel.bottom).toBeCloseTo(18);
+        expect(
+          panel.left < account.right && panel.right > account.left
+          && panel.top < account.bottom && panel.bottom > account.top,
+        ).toBe(false);
+        expect(account.top).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      await page.viewport(originalWidth, originalHeight);
+    }
+  });
+
   it('starts fresh three-dimensional Tent variations when re-entered from the Board', async () => {
     const root = fixture();
     root.dataset.tutorialTest = '';

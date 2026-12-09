@@ -2,6 +2,7 @@ import { parseNickname, parseProfile, type LeaderboardEntry, type PlayerProfile 
 import { allTasks } from './target.ts';
 import { CloudProgress } from './cloudProgress.ts';
 import { accountSession, setAccountSession } from './accountSession.ts';
+import './game.css';
 import './accounts.css';
 
 const SESSION_STORAGE_KEY = 'shape-match/auth-session/v1';
@@ -22,7 +23,7 @@ export async function startAccountApp(): Promise<void> {
   document.body.classList.add('account-locked');
   const gate = document.createElement('main');
   gate.id = 'accountGate';
-  gate.innerHTML = `<h1>Shape Match</h1>
+  gate.innerHTML = `<h1 class="party-title" aria-label="Shape Match">Shape<br>Match!</h1>
     <p>Sign in with an email code to play and save your Board progress. No password is needed.</p>
     <p id="accountMessage" role="status" aria-live="polite"></p>
     <form id="accountEmailForm">

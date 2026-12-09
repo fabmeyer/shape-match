@@ -77,6 +77,21 @@ describe('online account bootstrap', () => {
     expect(getComputedStyle(document.getElementById('gpuCanvas')!).visibility).toBe('hidden');
   });
 
+  it('shows the game logo and a full-width email field before sign-in', async () => {
+    const { startAccountApp } = await import('./accounts.ts');
+    await startAccountApp();
+
+    const logo = document.querySelector<HTMLElement>('#accountGate .party-title')!;
+    const email = document.querySelector<HTMLInputElement>('#accountEmail')!;
+    const form = document.querySelector<HTMLFormElement>('#accountEmailForm')!;
+    expect(logo.getAttribute('aria-label')).toBe('Shape Match');
+    expect(logo.textContent).toBe('ShapeMatch!');
+    expect(getComputedStyle(logo).fontFamily).toContain('Lilita One');
+    expect((await document.fonts.load('16px "Lilita One"')).length).toBeGreaterThan(0);
+    expect(email.getBoundingClientRect().width).toBeCloseTo(form.getBoundingClientRect().width);
+    expect(parseFloat(getComputedStyle(email).fontSize)).toBeGreaterThanOrEqual(16);
+  });
+
   it('loads gameplay only after an email code succeeds and persists the 30-day session', async () => {
     const token = 's'.repeat(43);
     const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1_000;

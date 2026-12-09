@@ -191,7 +191,11 @@ For a new environment or an approved full deployment:
 The `Deploy to Azure` GitHub Actions workflow is manually triggered from `main`
 using **Actions → Deploy to Azure → Run workflow**. It tests and builds the
 frontend and API, then deploys the Function before publishing versioned website
-assets and the index. The `production` GitHub environment must restrict
+assets and the index. The build checks out the latest `main` and the deploy
+job stops if `main` changed during the build. Rerun all jobs, not just failed
+jobs, so the current attempt builds its own artifact. GitHub preserves the
+workflow definition of the original run; to use workflow changes, start a new
+run instead of rerunning an older one. The `production` GitHub environment must restrict
 deployment branches to `main`. Its Azure federated identity is scoped to the
 Function and the website and package containers; it has no player-data roles.
 The OIDC subject includes GitHub's immutable owner and repository IDs; update

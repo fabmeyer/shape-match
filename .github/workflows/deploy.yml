@@ -21,7 +21,10 @@ jobs:
           exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
           persist-credentials: false
+      - name: Record source commit
+        run: git rev-parse HEAD > build-commit.txt
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
@@ -50,10 +53,11 @@ jobs:
           (cd api && zip -rq ../function.zip host.json package.json node_modules dist)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: production-build
+          name: production-build-${{ github.run_attempt }}
           path: |
             dist/
             function.zip
+            build-commit.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -73,8 +77,19 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: production-build
+          name: production-build-${{ github.run_attempt }}
           path: release
+      - name: Verify build is current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          built_commit=$(cat release/build-commit.txt)
+          main_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$built_commit" != "$main_commit" ]; then
+            echo "main changed after the build; start a new deployment." >&2
+            exit 1
+          fi
       - name: Authenticate to Azure
         uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
         with:

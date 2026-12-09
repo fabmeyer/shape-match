@@ -26,8 +26,9 @@ container remains available for rollback. Runtime, scaling, identity, VNet
 integration, and the app-settings fingerprint were unchanged. The private data
 firewall remains default-deny; unauthenticated and invalid-token profile calls
 returned 401, CORS preflight returned 204 with the website origin, and the
-website returned 200. No sign-in email was sent. The workflow itself is not
-verified until it is merged to `main` and run on GitHub.
+website returned 200. No sign-in email was sent. The merged GitHub workflow
+subsequently deployed both API and frontend successfully after the federated
+subject was corrected to GitHub's immutable owner and repository ID format.
 
 The user approved replacing the original Entra/MSAL flow with an app-managed
 email-code flow sent through Azure Communication Services (ACS) Email using an
@@ -205,6 +206,18 @@ Bicep at `infra/main.bicep`, deployed at resource-group scope with Azure CLI.
 
 ## Section 7: Validation Proof
 
+- 2026-12-09T20:17+01:00: manual GitHub workflow run
+  `https://github.com/fabmeyer/shape-match/actions/runs/48383073309` succeeded
+  on its second attempt. The first attempt failed before deployment because
+  GitHub issued an immutable-ID OIDC subject. The federated credential and
+  Bicep were corrected to match the verified owner and repository IDs; the
+  retry authenticated, deployed the API and published the website. Profile
+  checks returned 401, CORS preflight returned 204, and the published index,
+  scripts, stylesheets and font returned 200 with appropriate content types.
+  The player-data firewall remains default-deny. No sign-in email was sent.
+- The corrected package module compiled, linted and passed Azure validation.
+  Its post-provisioning what-if reported additional modifications and
+  deletions, so do not reapply it without reviewing and resolving that drift.
 - 2026-12-09T19:58+01:00: scoped package and access modules deployed
   successfully. The access module passed validation again after identity
   creation. Live role listings confirmed Blob Data Contributor for the runtime

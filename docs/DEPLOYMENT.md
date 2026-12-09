@@ -191,6 +191,9 @@ frontend and API, then deploys the Function before publishing versioned website
 assets and the index. The `production` GitHub environment must restrict
 deployment branches to `main`. Its Azure federated identity is scoped to the
 Function and the website and package containers; it has no player-data roles.
+The OIDC subject includes GitHub's immutable owner and repository IDs; update
+the federated credential and Bicep together if the repository is renamed or
+transferred.
 
 The workflow requires these GitHub Actions repository variables:
 
@@ -200,9 +203,9 @@ The workflow requires these GitHub Actions repository variables:
 
 The Function now uses a separate identity-authorized package account with
 public network access; player-data storage stays default-deny. A direct API
-deployment has succeeded with this configuration, but the GitHub workflow
-itself still needs a successful run after it is merged to `main`.
-Infrastructure changes remain separate from application deployment.
+deployment and a manually triggered GitHub deployment have succeeded with this
+configuration. Infrastructure changes remain separate from application
+deployment; review scoped what-if results before reapplying any module.
 
 If a package-location change needs to be rolled back, restore the previous
 container with `az functionapp deployment config set`, using the prior storage

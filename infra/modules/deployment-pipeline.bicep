@@ -2,7 +2,7 @@ targetScope = 'resourceGroup'
 
 param location string = 'switzerlandnorth'
 param prefix string = 'shapematch'
-param githubRepository string = 'fabmeyer/shape-match'
+param githubRepositorySubject string = 'fabmeyer@24493253/shape-match@1452791649'
 
 var suffix = uniqueString(subscription().subscriptionId, resourceGroup().id)
 var blobContributorRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
@@ -22,7 +22,7 @@ module deployIdentity 'br/public:avm/res/managed-identity/user-assigned-identity
       name: 'github-production'
       issuer: 'https://token.actions.githubusercontent.com'
       audiences: ['api://AzureADTokenExchange']
-      subject: 'repo:${githubRepository}:environment:production'
+      subject: 'repo:${githubRepositorySubject}:environment:production'
     }]
     tags: tags
   }

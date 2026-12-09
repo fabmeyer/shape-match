@@ -7,7 +7,7 @@ https://webpz6kzguf76kso.z1.web.core.windows.net/
 Learning NURBS surfaces by reshaping target shapes in WebGPU.
 Applied Computer Graphics, Fall 2026, course project.
 
-The learner reshapes a NURBS surface (blue) until it matches a Target (orange). The editor
+The learner reshapes a NURBS surface (violet) until it matches a Target (orange). The editor
 evaluates the surfaces on the GPU, and the Shape distance between them is measured on the GPU
 too. The plan is in [docs/PLAN.md](docs/PLAN.md), the terms in [GLOSSARY.md](GLOSSARY.md),
 the decisions in [docs/adr](docs/adr/). The game starts at the Title and the Board; for

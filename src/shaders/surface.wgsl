@@ -7,7 +7,7 @@ struct Camera {
 };
 
 @group(0) @binding(0) var<uniform> camera : Camera;
-// per surface: its colour (blue for the learner, orange for the target) and where it is drawn. The model
+// per surface: its colour (violet for the learner, orange for the target) and where it is drawn. The model
 // matrix moves the drawing only (the Hand-in animation: slide together, then the best fit); it is a turn
 // plus a move, so it turns the normals the same way
 struct Surface {

@@ -64,7 +64,7 @@ fn fs_main(in : VertexOut) -> @location(0) vec4f {
   var rimColor = vec3f(0.1);
   if ((in.flag & ACTIVE) != 0u) { rimColor = vec3f(0.3, 0.9, 1.0); }      // cyan ring: active at (u, v)
   if ((in.flag & MARKER) != 0u) { rimColor = vec3f(1.0); }
-  if ((in.flag & HINT) != 0u) { rimColor = vec3f(0.85, 0.35, 1.0); }
+  if ((in.flag & HINT) != 0u) { rimColor = vec3f(1.0, 0.84, 0.2); }       // yellow ring: the Hint's point
 
   let rim = smoothstep(0.55, 0.7, r);
   return vec4f(mix(fill, rimColor, rim), 1.0);

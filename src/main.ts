@@ -28,7 +28,7 @@ import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
-import { HeatLegend } from './heatLegend.ts';
+import { HeatLegend, LEARNER_COLOUR } from './heatLegend.ts';
 import { PanelTabs } from './panelTabs.ts';
 import { findHint } from './hint.ts';
 import { GpuTimer, RollingMean } from './gpuTimer.ts';
@@ -223,7 +223,7 @@ function colorBuffer(label: string, rgb: [number, number, number]): GPUBuffer {
   device.queue.writeBuffer(buffer, 0, new Float32Array([...rgb, 1, ...IDENTITY]));
   return buffer;
 }
-const learnerColorBuffer = colorBuffer('learner colour', [0.45, 0.55, 0.75]);
+const learnerColorBuffer = colorBuffer('learner colour', LEARNER_COLOUR);
 const targetColorBuffer = colorBuffer('target colour', [0.85, 0.58, 0.38]);
 const previewColorBuffer = colorBuffer('Target preview colour', [0.85, 0.58, 0.38]);
 
@@ -443,7 +443,7 @@ async function handIn() {
       const models = showModels(1, 1, distance.fit, TARGET_OFFSET);
       const bounds = targetBounds(task.target);
       matchShow.explosion = new TriangleBurst(device, format, cameraBuffer, [
-        { grid: learner!.grid, model: models.learner, color: [0.45, 0.55, 0.75] },
+        { grid: learner!.grid, model: models.learner, color: LEARNER_COLOUR },
         { grid: target!.grid, model: models.target, color: [0.85, 0.58, 0.38] },
       ], [bounds.centre[0] + TARGET_OFFSET / 2, bounds.centre[1], bounds.centre[2]], bounds.radius);
       matchShow.explosionStart = performance.now();
@@ -1347,7 +1347,7 @@ function frame() {
   if (helpers && gizmo) {
     pass.setPipeline(gizmoPipeline);
     pass.setBindGroup(0, gizmoBindGroup);
-    pass.draw(9, 3);
+    pass.draw(9, 6); // gizmo.wgsl: three dark outlines, then the three arrows
   }
 
   if (explode) matchShow?.explosion?.draw(pass);

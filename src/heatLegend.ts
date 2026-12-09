@@ -6,9 +6,13 @@
 // The legend bar uses the same t, so a mark at the 2★ limit sits where that distance turns its colour.
 // Pure functions first (tested in heatLegend.test.ts), then the small DOM part.
 
+// the Learner's surface colour: violet, so it stands apart from the blue z arrow and the orange Target
+// (main.ts uses it for the surface and the Hand-in burst; the heatmap's "fits" colour is the same)
+export const LEARNER_COLOUR: [number, number, number] = [0.58, 0.47, 0.78];
+
 // the colours of heatColor() in surface.wgsl, unlit (the 3D view adds lighting on top)
 export const HEAT_COLOURS = {
-  fits: [0.45, 0.55, 0.75], // the Learner's surface colour (learnerColorBuffer in main.ts)
+  fits: LEARNER_COLOUR,
   yellow: [0.98, 0.82, 0.25],
   red: [0.92, 0.22, 0.18],
 } as const;

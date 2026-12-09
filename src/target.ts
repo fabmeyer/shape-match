@@ -58,7 +58,7 @@ export function level1(): Task {
   return {
     id: 'level1',
     title: 'Level 1 · Local support',
-    text: 'Move one control point so that your surface (blue) matches the target (orange). Which point, and how far?',
+    text: 'Move one control point so that your surface (violet) matches the target (orange). Which point, and how far?',
     target,
     start: flatControlNet(),
     tools: POINTS_AND_WEIGHTS,

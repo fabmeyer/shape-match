@@ -10,7 +10,7 @@ export default mergeConfig(viteConfig, defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'unit', include: ['src/**/*.test.ts'], exclude: ['src/**/*.gpu.test.ts'], environment: 'node' },
+        test: { name: 'unit', include: ['src/**/*.test.ts', 'api/**/*.test.ts'], exclude: ['src/**/*.gpu.test.ts', '**/node_modules/**', '**/dist/**'], environment: 'node' },
       },
       {
         extends: true,

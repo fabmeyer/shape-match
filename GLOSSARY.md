@@ -113,3 +113,20 @@ _Avoid_: Editor, play screen, Workshop
 **Shelf**:
 The collection of objects from all Solved Levels, each shown as a picture of the learner's own surface.
 _Avoid_: Trophy room, inventory
+
+## Online accounts
+
+**Game profile**:
+The player's nickname, per-Level Best and tutorial state stored by Shape Match.
+Solved Levels and Board unlocking follow from Best. Deleting it removes leaderboard
+participation; it is separate from the Login identity.
+
+**Login identity**:
+The email-based account managed by Microsoft Entra External ID. It proves who may
+access a Game profile. Removing it requires an administrator request; deleting a
+Game profile does not delete the Login identity.
+
+**Leaderboard**:
+The signed-in-only ranking by total Best Stars. Equal totals share a competition
+rank (1, 1, 3). It displays nicknames, never email addresses. Hand-in grades are
+client-reported, so it is a casual ranking, not a cheat-proof competition.

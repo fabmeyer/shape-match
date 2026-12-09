@@ -38,7 +38,7 @@ export class TutorialFlow {
   }
 }
 
-const STORAGE_KEY = 'shape-match/tutorial/v1';
+export const TUTORIAL_STORAGE_KEY = 'shape-match/tutorial/v1';
 
 export class Tutorial {
   private flow = new TutorialFlow();
@@ -58,7 +58,7 @@ export class Tutorial {
   constructor(private storage: ProgressStorage | null, private onStorageError: () => void) {
     if (storage) {
       try {
-        this.seen = storage.getItem(STORAGE_KEY) === 'seen';
+        this.seen = storage.getItem(TUTORIAL_STORAGE_KEY) === 'seen';
       } catch {
         this.onStorageError();
       }
@@ -75,6 +75,11 @@ export class Tutorial {
   }
 
   shouldOffer(): boolean { return !this.seen; }
+
+  reloadProgress(): void {
+    try { this.seen = this.seen || this.storage?.getItem(TUTORIAL_STORAGE_KEY) === 'seen'; }
+    catch { this.onStorageError(); }
+  }
 
   start(): void {
     this.flow = new TutorialFlow();
@@ -99,7 +104,7 @@ export class Tutorial {
     this.seen = true;
     if (this.storage) {
       try {
-        this.storage.setItem(STORAGE_KEY, 'seen');
+        this.storage.setItem(TUTORIAL_STORAGE_KEY, 'seen');
       } catch {
         this.onStorageError();
       }

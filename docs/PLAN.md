@@ -58,7 +58,13 @@ The following changes are agreed and implemented.
   linearly and monotonically with a moved control point.
 - **Reference models (dropped, #7):** not built. Correctness rests on the lecture's worked example and the
   GPU-against-CPU tests of tessellation and the error pass.
-- **Deferred:** Azure deployment and testing with real people remain to be decided.
+- **Azure deployment (approved, implementation in progress, #46):** public HTTPS,
+  mandatory email-code login, cloud-saved Board progress and a casual leaderboard.
+  Prefer Switzerland North; exclusive Swiss data residency is not required.
+  See [deployment instructions](DEPLOYMENT.md), [ADR 0003](adr/0003-online-accounts-and-deployment.md)
+  and [the deployment plan](../.azure/deployment-plan.md). Resource creation needs
+  separate approval; the live deployment is not yet verified.
+- **Deferred:** testing with real people remains to be decided.
 
 ## 1. Where we stand
 

@@ -204,6 +204,7 @@ describe('tutorial and game flow', () => {
     tutorial.action('rotate');
     tutorial.action('select');
     tutorial.action('move');
+    tutorial.action('select-several');
     for (let i = 0; i < 4; i++) click('tutorialNext');
     expect(document.getElementById('tutorialTitle')!.textContent).toBe('Hand in');
     expect(store.getItem('shape-match/tutorial/v1')).toBeNull();

@@ -495,8 +495,6 @@ let walkerPointsBindGroup: GPUBindGroup | undefined;
 // Editing: selection, moving, weights, undo
 // ---------------------------------------------------------
 
-type Mode = 'rotate' | 'move' | 'select';
-let mode: Mode = 'rotate';
 let showPoints = true;    // the learner's control points and their stems
 let showPolygon = true;
 let showMath = false;  // formula section expanded
@@ -526,6 +524,7 @@ const dragger = new PointDragger(canvas, camera, net, {
   onSelect: () => {
     selectionChanged();
     if (dragger.selected.size > 0) tutorial.action('select');
+    if (dragger.selected.size > 1) tutorial.action('select-several');
   },
   onBeginEdit: () => beginEdit('drag', { points: [...dragger.selected] }),
   onEdit: () => { pointsChanged(); tutorial.action('move'); },
@@ -547,10 +546,10 @@ document.getElementById('resetUV')!.addEventListener('click', () => {
   uvChanged(); // marker, active points, partition plots, formulas and the knot value follow (u, v)
 });
 
-// the selection stays when rotating, but it is only shown (and editable) in select mode
+// the selection stays while the points are hidden, but it is only shown (and editable) while they are visible
 const NO_SELECTION = new Set<number>();
 function visibleSelection(): Set<number> {
-  return mode === 'select' ? dragger.selected : NO_SELECTION;
+  return showPoints ? dragger.selected : NO_SELECTION;
 }
 
 // call before every change of the control points, so it can be undone
@@ -680,7 +679,6 @@ async function copyDebugReport() {
     task: { id: task.id, title: task.title, startSeed: task.startSeed },
     learner: netToData(net),
     state: {
-      mode,
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
       switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview },
       grader: grader.metric,
@@ -746,9 +744,9 @@ function updateWeightPanel() {
   const selected = [...visibleSelection()];
   weightSlider.disabled = weightNumber.disabled = selected.length === 0 || !task.tools.weights;
   if (selected.length === 0) {
-    selectionInfo.textContent = mode === 'select'
-      ? 'Click a control point. Shift+click adds one, dragging on empty space selects with a rectangle.'
-      : showPoints ? 'Switch to Select to pick control points.' : 'Switch Points on to pick control points.';
+    selectionInfo.textContent = showPoints
+      ? 'Click a control point. Shift+click adds one, Shift+drag selects with a rectangle.'
+      : 'Switch Points on to pick control points.';
     weightSlider.value = sliderValue(1);
     weightNumber.value = '';
     return;
@@ -963,7 +961,6 @@ const game = new Game(tasks, {
       pointsSwitch.checked = true;
       pointsSwitch.dispatchEvent(new Event('change'));
     }
-    setMode('rotate');
     tutorial.start();
   },
   dismissTutorial: () => tutorial.dismiss(),
@@ -996,23 +993,16 @@ if (requested) {
 }
 
 // ---------------------------------------------------------
-// Mouse mode and toggles
+// Mouse and toggles
 // ---------------------------------------------------------
 
-const modeButtons = document.querySelectorAll<HTMLButtonElement>('#mode button');
-
-function setMode(next: Mode) {
-  if (next === 'select' && !showPoints) return; // hidden points can't be picked
-  mode = next;
-  camera.enabled = mode !== 'select';
-  camera.drag = mode === 'move' ? 'move' : 'rotate';
-  dragger.enabled = mode === 'select';
-  canvas.dataset.mode = mode;
-  selectionChanged(); // no highlight while rotating
-  modeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
-}
-
-modeButtons.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
+// No modes: the left button does what is under the mouse (pointDrag.ts). An arrow, a control point or Shift
+// belongs to the point dragger; any other left drag rotates the view; the right or middle button moves it
+camera.gesture = (e) => {
+  if (e.button === 0) return dragger.claims(e) ? null : 'rotate';
+  return 'move';
+};
+dragger.enabled = showPoints;
 
 // views: perspective, or straight along an axis (top = xy-plane, front = xz-plane, side = yz-plane)
 // Flip looks at a straight-on view from the opposite side (Bottom, Back, Other side): when one surface
@@ -1038,15 +1028,13 @@ flipButton.addEventListener('click', () => {
 });
 camera.onViewChange = showView; // rotating a straight-on view makes it a perspective view again
 document.getElementById('resetView')!.addEventListener('click', () => camera.reset(startDistance()));
-setMode('rotate');
 
-// hiding the points also leaves Select mode: points you can't see can't be picked
+// points you can't see can't be picked: hiding them leaves only the camera on the mouse
 const pointsSwitch = document.getElementById('togglePoints') as HTMLInputElement;
-const selectButton = document.querySelector<HTMLButtonElement>('#mode button[data-mode="select"]')!;
 pointsSwitch.addEventListener('change', () => {
   showPoints = pointsSwitch.checked;
-  selectButton.disabled = !showPoints;
-  if (!showPoints) setMode('rotate');
+  dragger.enabled = showPoints;
+  selectionChanged(); // the selection is shown again, or hidden with the points
   updateWeightPanel();
 });
 

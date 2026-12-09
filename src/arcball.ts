@@ -32,14 +32,16 @@ export class ArcballCamera {
   orientation: Quat;
   fovY = Math.PI / 4;
   enabled = true;
-  // what dragging does: turn the view around the target, or move it (target and eye together) in the view plane
-  drag: 'rotate' | 'move' = 'rotate';
+  // what a drag that starts with this pointer press does: turn the view around the target, move it (target and
+  // eye together) in the view plane, or nothing (the press belongs to someone else, e.g. a control point).
+  // Default: the left button rotates, the right and middle buttons move. main.ts asks the point dragger first.
+  gesture: (e: PointerEvent) => 'rotate' | 'move' | null = (e) => (e.button === 0 ? 'rotate' : 'move');
   view: ViewName = 'perspective';
   flipped = false; // a straight-on view seen from the opposite side (Bottom, Back, Other side)
   onViewChange: (view: ViewName) => void = () => {}; // e.g. rotating leaves a straight-on view
   onRotate: () => void = () => {};
 
-  private dragging = false;
+  private dragging: 'rotate' | 'move' | null = null;
   private last: Vec3 = vec3.create();
   private lastPixel = { x: 0, y: 0 };
   private perspectiveOrientation: Quat = quat.identity(); // to come back to the last free view
@@ -52,15 +54,17 @@ export class ArcballCamera {
     this.home = { target: vec3.clone(this.target), orientation: quat.clone(this.orientation) };
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || e.button > 2) return;
+      const kind = this.gesture(e);
+      if (!kind) return;
       canvas.setPointerCapture(e.pointerId);
-      this.dragging = true;
+      this.dragging = kind;
       this.last = this.toBall(canvas, e);
       this.lastPixel = { x: e.clientX, y: e.clientY };
     });
     canvas.addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
-      if (this.drag === 'move') {
+      if (this.dragging === 'move') {
         this.move(canvas, e.clientX - this.lastPixel.x, e.clientY - this.lastPixel.y);
         this.lastPixel = { x: e.clientX, y: e.clientY };
         return; // moving keeps a straight-on view straight
@@ -75,9 +79,10 @@ export class ArcballCamera {
       if (this.rotate(this.last, next)) this.onRotate();
       this.last = next;
     });
-    const stop = () => { this.dragging = false; };
+    const stop = () => { this.dragging = null; };
     canvas.addEventListener('pointerup', stop);
     canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button moves the view
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.distance = Math.min(50, Math.max(0.5, this.distance * Math.exp(e.deltaY * 0.001)));

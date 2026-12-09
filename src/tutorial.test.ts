@@ -16,6 +16,9 @@ describe('guided Level 1', () => {
     flow.next();
     expect(flow.action('select')).toBe(true);
     expect(flow.action('move')).toBe(true);
+    expect(flow.step.title).toBe('Select several points');
+    expect(flow.action('select')).toBe(false); // one point is not several
+    expect(flow.action('select-several')).toBe(true);
     expect(flow.step.title).toBe('Read the Match');
   });
 
@@ -25,6 +28,7 @@ describe('guided Level 1', () => {
     flow.action('rotate');
     flow.action('select');
     flow.action('move');
+    flow.action('select-several');
     while (flow.step.action !== 'hand-in') flow.next();
     expect(flow.action('move')).toBe(false);
     expect(flow.action('hand-in')).toBe(true);

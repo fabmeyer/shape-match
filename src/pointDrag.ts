@@ -3,7 +3,8 @@ import type { ArcballCamera } from './arcball.ts';
 import { getPoint, setPoint, type ControlNet, type Point3 } from './controlNet.ts';
 
 const PICK_RADIUS_PX = 12;   // how close the mouse must be to a point to pick it
-const ARROW_RADIUS_PX = 9;   // how close the mouse must be to an arrow to grab it
+const ARROW_RADIUS_PX = 14;  // how close the mouse must be to an arrow to grab it (generous: a miss rotates the view)
+const CLICK_PX = 3;          // a press that moves less than this is a click, not a drag
 const ARROW_LENGTH = 0.16;   // arrow length as a fraction of the distance to the camera (constant size on screen)
 export const POINT_LIMIT = 3; // points stay inside [-POINT_LIMIT, POINT_LIMIT]
 const AXES: Point3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -21,8 +22,12 @@ export interface DragCallbacks {
 }
 
 /**
- * selecting control points (click, shift+click, rectangle) and moving the selection
- * along one axis by dragging one of three arrows (x, y, z)
+ * selecting control points and moving the selection along one axis by dragging one of three arrows (x, y, z).
+ * There are no modes: the left button does what is under the mouse.
+ *   arrow of the selection   drag: move the selected points along that axis
+ *   control point            click: select it; Shift+click: add it or take it out again
+ *   empty space + Shift      drag: select the points in a rectangle (Ctrl+Shift: add them)
+ *   empty space              click: clear the selection; drag: belongs to the camera (claims() is false)
  * picking happens on the CPU: points and arrows are projected to the screen
  */
 export class PointDragger {
@@ -36,6 +41,8 @@ export class PointDragger {
   private callbacks: DragCallbacks;
 
   private hoverAxis = -1;
+  // a press on empty space without Shift: the camera rotates; if the mouse hardly moves, it was a click that clears
+  private emptyPress: { x: number; y: number; moved: boolean } | null = null;
   // drag of an arrow: s0 = position of the mouse along the axis at the start
   // pointUnder = control point under the mouse at the start (an arrow can lie over other points)
   private axisDrag: { axis: number; origin: Point3; s0: number; start: Map<number, Point3>; moved: boolean; pointUnder: number } | null = null;
@@ -66,6 +73,13 @@ export class PointDragger {
     return { origin, length: this.arrowLength(origin), axis: this.axisDrag ? this.axisDrag.axis : this.hoverAxis };
   }
 
+  // whether a press of the left button belongs to the dragger (an arrow, a point, or Shift for a rectangle);
+  // the camera asks this first and leaves such a press alone
+  claims(e: PointerEvent): boolean {
+    if (!this.enabled || e.button !== 0) return false;
+    return e.shiftKey || this.pickAxis(e) >= 0 || this.pickPoint(e) >= 0;
+  }
+
   clear(): void {
     if (this.selected.size === 0) return;
     this.selected.clear();
@@ -78,6 +92,10 @@ export class PointDragger {
 
   private down(e: PointerEvent) {
     if (!this.enabled || e.button !== 0) return;
+    if (!this.claims(e)) {
+      this.emptyPress = { x: e.clientX, y: e.clientY, moved: false }; // the camera rotates meanwhile
+      return;
+    }
     this.canvas.setPointerCapture(e.pointerId);
 
     const k = this.pickPoint(e);
@@ -107,12 +125,15 @@ export class PointDragger {
       return;
     }
 
-    // 3. empty space: start a selection rectangle
-    this.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: e.shiftKey };
+    // 3. empty space with Shift: start a selection rectangle (with Ctrl too: add to the selection)
+    this.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: e.ctrlKey || e.metaKey };
   }
 
   private move(e: PointerEvent) {
     if (!this.enabled) return;
+    if (this.emptyPress && Math.hypot(e.clientX - this.emptyPress.x, e.clientY - this.emptyPress.y) >= CLICK_PX) {
+      this.emptyPress.moved = true;
+    }
 
     if (this.axisDrag) {
       const drag = this.axisDrag;
@@ -150,10 +171,19 @@ export class PointDragger {
       return;
     }
 
+    if (this.emptyPress) return; // the camera is rotating
     this.hoverAxis = this.pickAxis(e); // highlight the arrow under the mouse
+    // the cursor says what a press would do here (index.html: #gpuCanvas[data-hover])
+    this.canvas.dataset.hover = this.hoverAxis >= 0 ? 'arrow' : this.pickPoint(e) >= 0 ? 'point' : '';
   }
 
   private up() {
+    if (this.emptyPress) {
+      const { moved } = this.emptyPress;
+      this.emptyPress = null;
+      if (!moved) this.clear(); // a click on empty space; a drag only turned the view and keeps the selection
+      return;
+    }
     if (this.axisDrag) {
       // a click on an arrow without moving it, with a control point underneath: select that point
       const { moved, pointUnder } = this.axisDrag;
@@ -170,19 +200,18 @@ export class PointDragger {
     const b = this.box;
     this.box = null;
     this.boxElement.style.display = 'none';
+    const isClick = Math.abs(b.x1 - b.x0) < CLICK_PX && Math.abs(b.y1 - b.y0) < CLICK_PX;
+    if (isClick) return; // Shift+click on empty space: nothing to do
     if (!b.add) this.selected.clear();
-    const isClick = Math.abs(b.x1 - b.x0) < 3 && Math.abs(b.y1 - b.y0) < 3; // click on empty space: only clears
-    if (!isClick) {
-      const r = this.canvas.getBoundingClientRect();
-      const count = this.net.countU * this.net.countV;
-      for (let k = 0; k < count; k++) {
-        const s = this.toScreen(getPoint(this.net, k));
-        if (!s) continue;
-        const x = s[0] + r.left;
-        const y = s[1] + r.top;
-        if (x >= Math.min(b.x0, b.x1) && x <= Math.max(b.x0, b.x1) && y >= Math.min(b.y0, b.y1) && y <= Math.max(b.y0, b.y1)) {
-          this.selected.add(k);
-        }
+    const r = this.canvas.getBoundingClientRect();
+    const count = this.net.countU * this.net.countV;
+    for (let k = 0; k < count; k++) {
+      const s = this.toScreen(getPoint(this.net, k));
+      if (!s) continue;
+      const x = s[0] + r.left;
+      const y = s[1] + r.top;
+      if (x >= Math.min(b.x0, b.x1) && x <= Math.max(b.x0, b.x1) && y >= Math.min(b.y0, b.y1) && y <= Math.max(b.y0, b.y1)) {
+        this.selected.add(k);
       }
     }
     this.callbacks.onSelect();

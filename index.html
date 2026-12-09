@@ -11,10 +11,11 @@
     [hidden] { display: none !important; }
 
     #gpuCanvas { flex: 1; min-width: 0; height: 100%; display: block; touch-action: none; }
-    #gpuCanvas[data-mode="rotate"] { cursor: grab; }
-    #gpuCanvas[data-mode="rotate"]:active { cursor: grabbing; }
-    #gpuCanvas[data-mode="move"] { cursor: move; }
-    #gpuCanvas[data-mode="select"] { cursor: crosshair; }
+    /* no modes: the cursor says what a press does where the mouse is (pointDrag.ts sets data-hover) */
+    #gpuCanvas { cursor: grab; }
+    #gpuCanvas:active { cursor: grabbing; }
+    #gpuCanvas[data-hover="point"] { cursor: pointer; }
+    #gpuCanvas[data-hover="arrow"], #gpuCanvas[data-hover="arrow"]:active { cursor: move; }
 
     /* right: stays inside the 3D view (side panel 330 px + margin); wraps to a second row when narrow */
     #toolbar { position: fixed; top: 12px; left: 12px; right: 342px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
@@ -227,20 +228,15 @@
   </style>
 </head>
 <body>
-  <canvas id="gpuCanvas"></canvas>
+  <canvas id="gpuCanvas" aria-label="3D view. Drag to rotate, right-drag to move, scroll to zoom. Click a control point to select it, Shift+click or Shift+drag to select several, drag an arrow to move them"></canvas>
   <div id="matchStatus" role="status" aria-live="polite" hidden></div>
 
   <div id="toolbar">
     <div class="group">
       <button id="toBoard" title="Back to the Board with all Levels">Board</button>
     </div>
-    <div id="mode" class="group" role="group" aria-label="Mouse mode">
-      <button data-mode="rotate" aria-pressed="true" title="Drag to rotate the view">Rotate</button>
-      <button data-mode="move" aria-pressed="false" title="Drag to move the view sideways and up or down (also in Top, Front and Side)">Move</button>
-      <button data-mode="select" aria-pressed="false" title="Click or drag a rectangle to select control points, drag an arrow to move them">Select</button>
-    </div>
     <div id="view" class="group" role="group" aria-label="View">
-      <button data-view="perspective" aria-pressed="true" title="Free 3D view (rotate with the mouse in Rotate mode)">Perspective</button>
+      <button data-view="perspective" aria-pressed="true" title="Free 3D view (drag on an empty spot to rotate)">Perspective</button>
       <button data-view="top" aria-pressed="false" title="Straight from above, onto the xy-plane">Top</button>
       <button data-view="front" aria-pressed="false" title="Straight from the front, onto the xz-plane">Front</button>
       <button data-view="side" aria-pressed="false" title="Straight from the side, onto the yz-plane">Side</button>
@@ -275,7 +271,7 @@
       <button id="reset" title="Put all control points back to the start">Reset points</button>
     </div>
     <div class="group">
-      <label class="switch" title="Your control points. Switch them off to judge the surface alone (Select needs them)">
+      <label class="switch" title="Your control points. Switch them off to judge the surface alone (picking points needs them)">
         <input id="togglePoints" type="checkbox" role="switch" checked>
         <span class="track"></span>
         Points

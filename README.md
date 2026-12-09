@@ -1,5 +1,9 @@
 # Shape Match
 
+## Sign up for Shape Match here:
+https://webpz6kzguf76kso.z1.web.core.windows.net/
+
+## About Shape Match
 Learning NURBS surfaces by reshaping target shapes in WebGPU.
 Applied Computer Graphics, Fall 2026, course project.
 

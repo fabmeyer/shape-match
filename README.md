@@ -28,12 +28,24 @@ attempt's start. Stars and passing use RMS alone, so small localized defects can
 
 ```bash
 npm install
+npm --prefix api install # account API dependencies, also needed by its unit tests
 npm run dev        # open http://localhost:5173 in Chrome or Edge
 npm run typecheck
 npm test           # vitest in Node: NURBS, sample positions, shapes, Tasks, Shape distance
 npm run test:gpu   # vitest in headless Chromium with WebGPU: GPU passes against the CPU reference
 node scripts/experiments.ts   # experiments E1 and E2 -> docs/experiments/, write-up in docs/EXPERIMENTS.md
 ```
+
+### Online accounts and Azure
+
+The approved design for [#46](https://github.com/fabmeyer/shape-match/issues/46) adds
+public self-registration with email-code login, cloud-saved Board progress and a
+signed-in leaderboard.
+See [deployment instructions](docs/DEPLOYMENT.md) and
+[ADR 0003](docs/adr/0003-online-accounts-and-deployment.md). **Not deployed yet.**
+Production requires the online settings in [`.env.example`](.env.example);
+unconfigured production builds fail closed. Local `npm run dev` without those
+settings retains the anonymous local game.
 
 ### Performance panel
 
@@ -54,7 +66,9 @@ to paste into an issue or a chat:
 - the random start seed, if the Level uses one
 - the last 200 events: Level loads, edits, measurements, Hand-ins, screens and every error
 
-Nothing is sent anywhere: the report only leaves the browser when you paste it. Add `?debug` to the
+Debug reports are not sent automatically: the report only leaves the browser when you paste it.
+Online mode separately sends account progress to the API, not the debug report or full surface edits.
+Add `?debug` to the
 URL to also see every event in the browser console.
 For a shape-library Level, **Developer → Start seed** and **Start again with seed** reproduce its
 starting surface in the same app version (this starts a new attempt).
@@ -91,7 +105,9 @@ are imported with `?raw`.
 | `src/grader.ts` | Live grading and the Shape match check. `DEFAULT_METRIC` and `DEFAULT_ALIGN` pick the grader for the whole app: `'nearest'` (point to triangle) or `'paired'` (same grid point), lined up or not (default: nearest point, lined up); Developer → Grader switches it live |
 | `src/grading.ts` | Grading rules: Tolerance, Stars, Passed, Match (pure, one config) |
 | `src/taskPanel.ts` | Task panel: Match meter, live Stars, Hand in button |
-| `src/progress.ts` | Best per Level and unlocking, saved in `localStorage` |
+| `src/progress.ts` | Best per Level and unlocking; local or account-scoped storage |
+| `src/bootstrap.ts`, `src/cloudProgress.ts` | Email login, account UI, pending cloud saves and retries |
+| `api/`, `shared/account.ts` | Authenticated account API, Table Storage, shared validation and merges |
 | `src/game.ts`, `src/resultScreen.ts`, `src/game.css` | Game screens: Title, Board, Order, Result after a Hand-in |
 | `src/tutorial.ts` | Guided Level 1, tutorial state and the separate weight illustration |
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |

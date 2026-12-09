@@ -1,0 +1,32 @@
+/* Keep the canvas layout measurable while WebGPU initializes behind the login gate. */
+body.account-locked > :not(#accountGate):not(script) { visibility: hidden !important; pointer-events: none !important; }
+#accountGate {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 100;
+  margin: 0; padding: 28px; width: min(440px, 85vw); color: #e6e8ec;
+  background: #1e2027; border: 1px solid #59616f; border-radius: 12px;
+}
+#accountGate h1 { margin-top: 0; }
+#accountGate button, #accountBar button, #accountDialog button {
+  padding: 7px 12px; margin: 4px; background: #355f9f; color: white;
+  border: 1px solid #6f97d3; border-radius: 5px; cursor: pointer; font: inherit;
+}
+#accountGate button:disabled, #accountBar button:disabled { opacity: 0.6; cursor: wait; }
+#accountGate input {
+  display: block; padding: 8px; margin: 8px 0; color: #e6e8ec;
+  background: #16181d; border: 1px solid #59616f; border-radius: 4px;
+}
+#accountBar {
+  position: fixed; bottom: 8px; left: 8px; z-index: 20; max-width: calc(100vw - 370px);
+  padding: 6px 10px; border-radius: 8px; background: #16181df2; border: 1px solid #59616f;
+  font-size: 12px;
+}
+#accountSync { margin: 4px; max-width: 500px; }
+#accountDialog {
+  width: min(540px, 85vw); max-height: 80vh; overflow-y: auto;
+  color: #e6e8ec; background: #1e2027; border: 1px solid #59616f; border-radius: 10px;
+}
+#accountDialog::backdrop { background: #000a; }
+#accountDialog table { border-collapse: collapse; width: 100%; }
+#accountDialog td, #accountDialog th { text-align: left; padding: 6px; border-bottom: 1px solid #59616f; }
+#accountDialog tr[data-me="true"] { background: #355f9f; }
+@media (max-width: 700px) { #accountBar { max-width: 90vw; } }

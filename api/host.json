@@ -1,0 +1,11 @@
+{
+  "version": "2.0",
+  "logging": {
+    "logLevel": { "default": "Warning", "Function": "Information" },
+    "applicationInsights": {
+      "samplingSettings": { "isEnabled": true, "maxTelemetryItemsPerSecond": 1 },
+      "enableLiveMetricsFilters": true
+    }
+  },
+  "extensions": { "http": { "maxOutstandingRequests": 50, "maxConcurrentRequests": 10 } }
+}

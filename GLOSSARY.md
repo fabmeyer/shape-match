@@ -113,3 +113,25 @@ _Avoid_: Editor, play screen, Workshop
 **Shelf**:
 The collection of objects from all Solved Levels, each shown as a picture of the learner's own surface.
 _Avoid_: Trophy room, inventory
+
+## Online accounts
+
+**Game profile**:
+The player's nickname, per-Level Best and tutorial state stored by Shape Match.
+Solved Levels and Board unlocking follow from Best. Deleting it removes leaderboard
+participation; it is separate from the Login identity until the player deletes
+their whole account.
+
+**Login identity**:
+The app-managed account identified by a normalized email address. A one-time code
+sent to that address proves access. It does not expose the email on the Leaderboard.
+Deleting the whole account removes the Login identity, sessions and Game profile.
+
+**Email code**:
+A single-use six-digit code sent to the Login identity's email address. It expires
+after ten minutes and permits at most five guesses.
+
+**Leaderboard**:
+The signed-in-only ranking by total Best Stars. Equal totals share a competition
+rank (1, 1, 3). It displays nicknames, never email addresses. Hand-in grades are
+client-reported, so it is a casual ranking, not a cheat-proof competition.

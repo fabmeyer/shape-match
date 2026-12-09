@@ -11,3 +11,8 @@ dist/
 docs/shapes/preview.bmp
 .playwright-mcp/
 .vitest/
+.env
+.env.local
+api/local.settings.json
+.azure/*.env
+.azure/deployment.parameters.local.json

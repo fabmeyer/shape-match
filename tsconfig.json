@@ -19,5 +19,6 @@
 
     "types": ["vite/client", "@webgpu/types"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/* 2.ts"]
 }

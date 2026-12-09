@@ -83,6 +83,11 @@ export class Game {
     this.show('title');
   }
 
+  reloadProgress(): void {
+    this.progress = loadProgress(this.storage);
+    if (!this.screens.board.hidden) this.showBoard();
+  }
+
   showBoard(): void {
     const path = document.getElementById('boardPath')!;
     path.replaceChildren(...this.tasks.map((task, k) => {

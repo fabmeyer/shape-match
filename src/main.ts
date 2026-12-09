@@ -23,6 +23,7 @@ import { TaskPanel } from './taskPanel.ts';
 import { Game } from './game.ts';
 import { Tutorial } from './tutorial.ts';
 import { browserStorage, loadProgress } from './progress.ts';
+import { accountSession } from './accountSession.ts';
 import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
@@ -666,7 +667,7 @@ async function copyDebugReport() {
       lastMeasurement: lastMeasurement && { distance: lastMeasurement.distance, grade: lastMeasurement.grade },
       undoSteps: undoSteps.size,
       performance: { timestamps, evaluateMs: evaluateTimer?.stat.mean, errorMs: grader.errorTimer?.stat.mean, frameMs: frameMs.mean },
-      progress: loadProgress(browserStorage()),
+      progress: loadProgress(accountSession ?? browserStorage()),
     },
   });
   const json = JSON.stringify(report, null, 2);
@@ -915,7 +916,7 @@ function loadTask(next: Task) {
 
 // the game screens in front of the Workbench: Title, Board, Order, Result (game.ts)
 // the GPU needs a Task from the first frame on, also behind the Title
-const storage = browserStorage();
+const storage = accountSession ?? browserStorage();
 const tutorial = new Tutorial(storage, () => {
   const notice = document.getElementById('tutorialNotice')!;
   notice.textContent = 'Tutorial progress could not be saved in this browser.';
@@ -944,6 +945,11 @@ const game = new Game(tasks, {
   },
   dismissTutorial: () => tutorial.dismiss(),
 }, storage);
+accountSession?.subscribe(() => {
+  game.reloadProgress();
+  tutorial.reloadProgress();
+  taskPanel.setBest(loadProgress(storage).best[task.id]);
+});
 document.getElementById('replaySeed')!.addEventListener('click', () => {
   const value = (document.getElementById('startSeed') as HTMLInputElement).value;
   const seed = Number(value);

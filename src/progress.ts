@@ -3,7 +3,7 @@
 // only means the progress isn't remembered, the game still works
 import type { Stars } from './grading.ts';
 
-const STORAGE_KEY = 'shape-match/progress/v1';
+export const PROGRESS_STORAGE_KEY = 'shape-match/progress/v1';
 export interface LevelBest {
   stars: Stars;
   match: number; // percent
@@ -90,7 +90,7 @@ export function browserStorage(): ProgressStorage | null {
 
 export function loadProgress(storage: ProgressStorage | null): Progress {
   try {
-    const raw = storage?.getItem(STORAGE_KEY);
+    const raw = storage?.getItem(PROGRESS_STORAGE_KEY);
     if (!raw) return emptyProgress();
     const data = JSON.parse(raw);
     const p = emptyProgress();
@@ -108,7 +108,7 @@ export function loadProgress(storage: ProgressStorage | null): Progress {
 // false if it couldn't be saved (the game goes on, only without memory)
 export function saveProgress(storage: ProgressStorage | null, p: Progress): boolean {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(p));
+    storage?.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(p));
     return storage !== null;
   } catch {
     return false;

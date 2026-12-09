@@ -2,14 +2,16 @@
 //   1. slide:  the Learner surface and the Target move towards each other and meet in the middle
 //              (the Target turns see-through, so both stay visible)
 //   2. align:  the Learner surface turns and moves into its best fit on the Target (alignment.ts, align.wgsl)
-//   3. hold:   a short pause on the result, then the Result screen
+//   3. hold:   a short pause on the overlap
+//   4. burst:  at least two Stars celebrate with exploding triangles, then the Result screen
 // only the drawing moves (a model matrix per surface in surface.wgsl); the control points stay as they are
 import { mat4, quat, type Mat4 } from 'wgpu-matrix';
 import type { BestFit } from './alignment.ts';
 
 export const SLIDE_MS = 1000;
 export const ALIGN_MS = 1400;
-export const HOLD_MS = 700;
+export const HOLD_MS = 600;
+export const BURST_MS = 7000;
 
 // slow, fast, slow (cubic ease in and out), t in [0, 1]
 export function ease(t: number): number {

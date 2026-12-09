@@ -55,11 +55,18 @@ The **Match** on the meter shows the same Shape distance as a percentage: 0 % is
 
 ### 5. The Hand-in
 
-Live grading runs the same steps every time you change the surface, so the meter and the Stars are always up to date. **Hand in** measures once more and shows it as an animation (about 3 seconds):
+Live grading runs the same steps every time you change the surface, so the meter and the Stars are always up to date. **Hand in** measures once more and shows it as an animation:
 
 1. **Moving the shapes together:** your surface and the Target slide together and meet in the middle. The Target turns see-through.
 2. **Finding the best fit:** your surface turns and moves into its Best fit.
-3. **Match:** the result, then the Result screen with Passed or Not passed.
+3. **Match:** a short hold on the overlapping surfaces. At least two Stars trigger a large,
+   colourful WebGPU blast made only from the actual render-grid triangles spinning outwards,
+   with no extra particles, rings or flash. Moving, fitting, the hold and the blast take 10 seconds in
+   total (plus any extra time needed to measure). Lower-Star Hand-ins show the Result
+   after the hold instead.
+4. **Result:** Stars and Match, then a separate 10-second countdown to the next Level.
+   The countdown starts after the Result intro; Stay cancels it. Reduced-motion mode skips
+   the overlap animation and blast.
 
 Only the drawing moves. Your control points stay as they are, and "Back to the Workbench" puts both surfaces back in their places.
 

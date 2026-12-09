@@ -167,7 +167,7 @@ Not possible as one surface: a house with a separate roof, a tree with a separat
 
 **Game feel**: on the Result screen the Match counts up and the Stars pop in one by one, confetti when a Hand-in Solves the Level, a "New best!" badge, Match shown as a filling meter that warms from cold to warm colours, smooth transitions between screens, CC0 sound effects that can be muted.
 
-**How it's built**: the screens are 2D HTML/SVG in front of the WebGPU canvas. The Shelf uses canvas screenshots taken at a Hand-in that Solves the Level (replaced by a later, better one). Progress (the Best per Level) is kept in `localStorage` (no server). Animation is CSS only.
+**How it's built**: the screens are 2D HTML/SVG in front of the WebGPU canvas. UI animations use CSS; Result confetti and the Hand-in triangle blast use WebGPU. A Hand-in with at least two Stars has a 10-second overlap-and-blast sequence, followed by the Result intro and its separate 10-second countdown. Reduced-motion mode skips the blast. The Shelf uses canvas screenshots taken at a Hand-in that Solves the Level (replaced by a later, better one). Progress (the Best per Level) is kept in `localStorage` (no server).
 
 ## 6. User interface (Workbench)
 

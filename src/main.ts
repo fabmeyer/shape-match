@@ -18,7 +18,7 @@ import { measureLevel } from './errorPass.ts';
 import { prepareAttempt } from './attempt.ts';
 import type { Metric } from './shapeDistance.ts';
 import type { BestFit } from './alignment.ts';
-import { ALIGN_MS, ease, HOLD_MS, showModels, SLIDE_MS } from './matchShow.ts';
+import { ALIGN_MS, BURST_MS, ease, HOLD_MS, showModels, SLIDE_MS } from './matchShow.ts';
 import { TaskPanel } from './taskPanel.ts';
 import { Game } from './game.ts';
 import { Tutorial } from './tutorial.ts';
@@ -37,6 +37,7 @@ import polygonCode from './shaders/polygon.wgsl?raw';
 import gizmoCode from './shaders/gizmo.wgsl?raw';
 import curvesCode from './shaders/curves.wgsl?raw';
 import { start3DConfetti } from './confetti.ts';
+import { TriangleBurst } from './triangleBurst.ts';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
@@ -392,6 +393,8 @@ interface MatchShow {
   slideStart: number;
   alignStart?: number;
   fit?: BestFit;
+  explosion?: TriangleBurst;
+  explosionStart?: number;
 }
 let matchShow: MatchShow | null = null;
 const matchStatus = document.getElementById('matchStatus') as HTMLElement;
@@ -405,6 +408,7 @@ function setMatchStatus(text: string) {
 
 // back to the Workbench: both surfaces where they belong
 function endMatchShow() {
+  matchShow?.explosion?.stop();
   matchShow = null;
   device.queue.writeBuffer(learnerColorBuffer, 16, IDENTITY);
   device.queue.writeBuffer(targetColorBuffer, 16, IDENTITY);
@@ -424,9 +428,20 @@ async function handIn() {
     const { grade, distance } = await checking;
     matchShow.fit = distance.fit;
     matchShow.alignStart = performance.now() - (motion ? 0 : ALIGN_MS);
-    await wait(motion && distance.fit ? ALIGN_MS : 0);
+    await wait(motion ? ALIGN_MS : 0);
     setMatchStatus(`Match ${grade.match.toFixed(1)} %`);
     await wait(motion ? HOLD_MS : 0);
+    if (motion && grade.stars >= 2) {
+      const models = showModels(1, 1, distance.fit, TARGET_OFFSET);
+      const bounds = targetBounds(task.target);
+      matchShow.explosion = new TriangleBurst(device, format, cameraBuffer, [
+        { grid: learner!.grid, model: models.learner, color: [0.45, 0.55, 0.75] },
+        { grid: target!.grid, model: models.target, color: [0.85, 0.58, 0.38] },
+      ], [bounds.centre[0] + TARGET_OFFSET / 2, bounds.centre[1], bounds.centre[2]], bounds.radius);
+      matchShow.explosionStart = performance.now();
+      await wait(BURST_MS);
+    }
+    matchShow.explosion?.stop();
     tutorial.action('hand-in');
     game.handIn(task, grade);
   } catch (e) {
@@ -1150,6 +1165,7 @@ function frame() {
 
   // the Hand-in animation: only the model matrices move; points, arrows and helpers are hidden meanwhile
   let ghostTarget = false;
+  let explode = false;
   if (matchShow) {
     const now = performance.now();
     const slide = ease((now - matchShow.slideStart) / SLIDE_MS);
@@ -1158,6 +1174,10 @@ function frame() {
     device.queue.writeBuffer(learnerColorBuffer, 16, models.learner as Float32Array<ArrayBuffer>);
     device.queue.writeBuffer(targetColorBuffer, 16, models.target as Float32Array<ArrayBuffer>);
     ghostTarget = slide > 0;
+    explode = !!matchShow.explosion;
+    if (matchShow.explosion && matchShow.explosionStart !== undefined) {
+      matchShow.explosion.update(now - matchShow.explosionStart);
+    }
   } else {
     const model = showOverlay ? overlayTargetModel(lastMeasurement?.distance.fit, TARGET_OFFSET) : IDENTITY;
     device.queue.writeBuffer(targetColorBuffer, 16, model as Float32Array<ArrayBuffer>);
@@ -1193,9 +1213,9 @@ function frame() {
     },
   });
 
-  learnerGpu.drawSurface(pass, currentHeatGroup());
-  if (targetReady) targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
-  if (showTessellation) {
+  if (!explode) learnerGpu.drawSurface(pass, currentHeatGroup());
+  if (!explode && targetReady) targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
+  if (!explode && showTessellation) {
     learnerGpu.drawTessellation(pass);
     if (targetReady) targetGpu.drawTessellation(pass);
   }
@@ -1236,6 +1256,8 @@ function frame() {
     pass.setBindGroup(0, gizmoBindGroup);
     pass.draw(9, 3);
   }
+
+  if (explode) matchShow?.explosion?.draw(pass);
 
   pass.end();
 

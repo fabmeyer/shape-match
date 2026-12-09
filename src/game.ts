@@ -13,7 +13,7 @@ import { starText } from './taskPanel.ts';
 import type { Task } from './target.ts';
 
 // after a passing Hand-in, the game moves on to the next Level by itself after this long
-export const RESULT_COUNTDOWN_MS = 4000;
+export const RESULT_COUNTDOWN_MS = 10000;
 
 export interface GameHost {
   loadTask(task: Task): void;                  // puts the Task on the Workbench

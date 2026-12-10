@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shape Match | How grading works</title>
+  <style>
+    @page { size: A4 landscape; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #19263a; background: #e8edf2; font: 12pt/1.3 Arial, sans-serif; }
+    main { max-width: 269mm; margin: 24px auto; padding: 14mm; background: white; }
+    header { border-top: 5px solid #6942a8; padding-top: 8px; }
+    .label { font-size: 10pt; font-weight: bold; letter-spacing: .12em; color: #603e96; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 28pt; line-height: 1.13; letter-spacing: -.02em; }
+    p { margin: 0; }
+    .lead { margin-top: 5px; color: #43536a; }
+    .diagram { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0; }
+    .card { background: #f3f5f8; border-radius: 10px; padding: 12px; }
+    h2 { font-size: 14pt; margin: 0; line-height: 1.2; }
+    .step { color: #603e96; margin-right: 4px; }
+    svg { display: block; width: 100%; height: 100px; margin: 7px 0; }
+    .card p { font-size: 11pt; }
+    .card p + p { margin-top: 7px; }
+    .learner { color: #6942a8; }
+    .target { color: #a75218; }
+    .formula { background: #f0ebf8; border-left: 4px solid #6942a8; padding: 10px 14px; margin-bottom: 12px; }
+    .formula-body { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; align-items: center; margin-top: 6px; }
+    .equation { display: flex; gap: 7px; justify-content: center; align-items: center; font: 18pt Georgia, serif; }
+    .fraction { display: inline-flex; flex-direction: column; align-items: center; text-align: center; vertical-align: middle; font-size: 15pt; }
+    .fraction > :first-child { border-bottom: 1px solid currentColor; padding: 0 6px 3px; }
+    .fraction > :last-child { padding-top: 2px; }
+    .root { font-size: 38pt; line-height: 1; margin-right: -6px; }
+    .radicand { border-top: 1px solid currentColor; padding-top: 2px; }
+    .formula p { font-size: 10.5pt; }
+    .meaning { text-align: center; margin-top: 5px; }
+    .definitions p + p { margin-top: 3px; }
+    .takeaway { background: #23364e; color: white; border-radius: 10px; padding: 10px 14px; }
+    .takeaway h2 { color: #e7dbff; margin-bottom: 4px; }
+    .takeaway p { font-size: 11pt; }
+    footer { color: #43536a; margin-top: 8px; font-size: 9pt; }
+    a { color: #603e96; }
+    @media screen and (max-width: 760px) {
+      main { margin: 0; padding: 22px; }
+      .diagram { grid-template-columns: 1fr; }
+      .formula-body { grid-template-columns: 1fr; gap: 10px; }
+      svg { max-width: 300px; }
+    }
+    @media print {
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      main { margin: 0; padding: 0; }
+      .diagram, .formula, .takeaway { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="label">Shape Match</p>
+    <h1>How grading works</h1>
+    <p class="lead">Compare <span class="learner">your surface (violet)</span> with the
+      <span class="target">Target (orange)</span> using triangle meshes, not control points.</p>
+  </header>
+
+  <div class="diagram">
+    <section class="card">
+      <h2><span class="step">1.</span> Prepare &amp; line up</h2>
+      <svg viewBox="0 0 285 135" role="img" aria-label="A dashed purple outline rotates and moves to overlap the orange Target">
+        <path d="M16 67L51 29L104 52L126 90" fill="none" stroke="#6942a8" stroke-width="4" stroke-dasharray="6 5"/>
+        <path d="M132 111L174 58L223 58L269 111Z" fill="#fae6d4" stroke="#a75218" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M138 106L175 64L221 62L263 106" fill="none" stroke="#6942a8" stroke-width="4" stroke-linecap="round"/>
+        <path d="M115 42Q148 12 183 42M171 40L183 42L181 30" fill="none" stroke="#43536a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p>Both NURBS surfaces get a <strong>grading mesh</strong>: a <strong>64 &#215; 64 base grid</strong>,
+        plus knot and crease samples. Each cell becomes <strong>two triangles</strong>.</p>
+      <p>Your surface is turned and moved for the <strong>Best fit</strong>: paired samples
+        first, then 8 nearest-point refinements. <strong>No resizing.</strong></p>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">2.</span> Find the closest spot</h2>
+      <svg viewBox="0 0 285 135" role="img" aria-label="A Learner sample P connects to Q inside an orange Target triangle, not to one of its vertices">
+        <path d="M33 116L102 52L254 116Z" fill="#fae6d4" stroke="#a75218" stroke-width="2.5" stroke-linejoin="round"/>
+        <g fill="#a75218">
+          <circle cx="33" cy="116" r="4"/><circle cx="102" cy="52" r="4"/><circle cx="254" cy="116" r="4"/>
+        </g>
+        <path d="M126 20V94" fill="none" stroke="#43536a" stroke-width="2.5" stroke-dasharray="5 4"/>
+        <circle cx="126" cy="20" r="5" fill="#6942a8"/>
+        <circle cx="126" cy="94" r="5" fill="#a75218" stroke="white" stroke-width="2"/>
+        <g font-family="Arial, sans-serif" font-size="13">
+          <text x="140" y="24" fill="#6942a8">P: Learner sample</text>
+          <text x="140" y="100" fill="#a75218">Q</text>
+          <text x="107" y="62" fill="#43536a">d</text>
+          <text x="33" y="133" fill="#a75218" font-size="12">Closest point shown inside a face</text>
+        </g>
+      </svg>
+      <p>From each <strong>sample vertex P</strong>, test every non-degenerate triangle on
+        the other mesh. Keep the nearest point Q: <strong>inside a face, on an edge,
+        or at a vertex</strong>.</p>
+      <p>Repeat in <strong>both directions</strong> to help detect missing parts.
+        This searches the triangle mesh, <strong>not the exact smooth NURBS surface</strong>.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">3.</span> Combine &amp; grade</h2>
+      <svg viewBox="0 0 285 135" role="img" aria-label="A closer fit earns more Stars, up to three">
+        <defs><path id="star" d="M0 -22L6.5 -7L22 -6L10 5L14 21L0 12L-14 21L-10 5L-22 -6L-6.5 -7Z"/></defs>
+        <path d="M38 105H247M237 96L247 105L237 114" fill="none" stroke="#43536a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <use href="#star" x="72" y="59" fill="#ded1f1" stroke="#6942a8" stroke-width="2"/>
+        <use href="#star" x="142.5" y="59" fill="#af91d8" stroke="#6942a8" stroke-width="2"/>
+        <use href="#star" x="213" y="59" fill="#6942a8" stroke="#6942a8" stroke-width="2"/>
+      </svg>
+      <p>Combine the gaps into one <strong>area-weighted root mean square (RMS)</strong>.
+        Samples represent nearby surface area, so dense sample clusters do not count more.</p>
+      <p>Smaller distance earns more Stars. <strong>One Star is enough to pass.</strong>
+        The largest single gap is diagnostic only, so a local defect can still pass.</p>
+    </section>
+  </div>
+
+  <section class="formula">
+    <h2>The formula: Shape distance E</h2>
+    <div class="formula-body">
+      <div>
+        <div class="equation" aria-label="E equals one over D times the square root of the sum of area times squared gap divided by the sum of area">
+          <i>E</i> =
+          <span class="fraction"><span>1</span><span><i>D</i></span></span>
+          <span class="root">&#8730;</span>
+          <span class="fraction radicand">
+            <span>&#8721;<sub>k</sub> A<sub>k</sub> d<sub>k</sub><sup>2</sup></span>
+            <span>&#8721;<sub>k</sub> A<sub>k</sub></span>
+          </span>
+        </div>
+        <p class="meaning"><strong>Smaller is better.</strong> E = 0.01 means an RMS gap of 1% of D.</p>
+      </div>
+      <div class="definitions">
+        <p><strong>k:</strong> all samples from <strong>both surfaces</strong>, pooled together.</p>
+        <p><strong>d<sub>k</sub>:</strong> gap to the other mesh's nearest triangle, after Best fit.</p>
+        <p><strong>A<sub>k</sub>:</strong> sample's area weight &mdash; &frac14; of each adjacent cell's area.</p>
+        <p><strong>D:</strong> bounding-box diagonal of the Target's own sampled mesh.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="takeaway">
+    <h2>What to remember</h2>
+    <p><strong>Fit the meshes &rarr; measure vertex-to-triangle gaps both ways &rarr; average by area.</strong>
+      100% Match means within Tolerance, not identical. Live grading is a preview;
+      <strong>Hand-in</strong> checks again and records the result.</p>
+  </section>
+  <footer>Current default grader &middot; Code checked 10 Dec 2026 &middot;
+    Star thresholds, level-specific rules and the Match meter:
+    <a href="GRADER.md">detailed grader guide</a>.</footer>
+</main>
+</body>
+</html>

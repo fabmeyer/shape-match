@@ -2,6 +2,8 @@
 
 This page explains the grader: how the game decides how close your surface is to the Target, and how that becomes Stars. Terms are as in [GLOSSARY.md](../GLOSSARY.md).
 
+For a plain-language, illustrated summary, see the [landscape A4 grading overview](grading-overview.html).
+
 Stars and Passed depend on RMS alone; maximum gap remains a developer diagnostic. Localized
 defects can pass if their contribution to RMS is small. See [ADR 0002](adr/0002-shape-distance-point-to-triangle.md).
 
@@ -15,13 +17,13 @@ We turn and move your surface towards the Target using the **Best fit**, then me
 
 A NURBS surface is a function S(u, v): every pair of parameters (u, v) between 0 and 1 gives one point in 3D. We evaluate both surfaces at the same (u, v) values, 128 per direction for the Paired distance and 64 for Nearest point. The knots are added to the grid too, so sharp edges always get points.
 
-In every Level your surface and the Target have the same **Layout** ([ADR 0001](adr/0001-layout-per-level.md)), so we can match grid points with the same parameters.
+In every Level the starting Learner surface and the Target have the same **Layout** ([ADR 0001](adr/0001-layout-per-level.md)). After knot insertion, both sampling grids include the knots of both surfaces, so we can still match grid points with the same parameters.
 
 ### 2. The Best fit: where it stands and how it is turned don't count
 
 Before measuring, your surface is turned and moved onto the Target. A correct shape that stands in the wrong place, or is turned, still counts as correct. Its size still counts, because the Best fit does not scale.
 
-**First guess: the same grid point.** In every Level your surface and the Target have the same **Layout** (the same number of control points, degrees and knots, [ADR 0001](adr/0001-layout-per-level.md)), so point (i, j) of your surface usually belongs to point (i, j) of the Target. For such pairs the best turn and move have an exact formula, no search and no machine learning:
+**First guess: the same grid point.** Both surfaces use a shared parameter grid, including after knot insertion, so point (i, j) of your surface is initially paired with point (i, j) of the Target. For such pairs the best turn and move have an exact formula, no search and no machine learning:
 
 1. **Centres.** The centre of each surface: the average of its grid points, weighted by area.
 2. **Turn.** Horn's method (1987) puts the pairs into a 4 × 4 matrix. Its largest eigenvector is the best rotation, written as a quaternion.
@@ -36,7 +38,7 @@ The Hand-in animation shows this step.
 After the Best fit, every point of your surface gets its distance to the nearest point of the Target, and every point of the Target its distance to your surface. Both directions are needed: one direction alone would not notice a part of the Target you left out. We combine them into two numbers:
 
 - **RMS:** the average gap, as a root mean square, each point weighted by its area.
-- **Max:** the single largest gap (the Hausdorff distance). It catches one wrong corner that could hide in the average.
+- **Max:** the single largest sampled gap (an approximate Hausdorff distance). It can reveal a wrong corner hidden in the average, but is diagnostic only: it does not affect Stars or Passed.
 
 Both are divided by the diagonal of the Target's bounding box. So 1 % means "1 % of the Target's size", for small and large shapes alike.
 
@@ -102,7 +104,7 @@ Nearest-point grading reduces these penalties. Both methods have finite toleranc
 
 - **Developer → Grader** switches live between "Nearest point, lined up" (the default), "Nearest point", "Same grid point, lined up" and "Same grid point".
 - `DEFAULT_METRIC` and `DEFAULT_ALIGN` in `src/grader.ts` set the grader for the whole app.
-- Aligned nearest-point grading requires the same Layout and sample grid for both surfaces.
+- Aligned nearest-point grading requires a shared parameter sample grid; after knot insertion, both grids include the knots of both surfaces.
 - **Developer → Copy debug report** includes the grader and the last measurement.
 
 ## Code

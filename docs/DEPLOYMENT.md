@@ -65,6 +65,38 @@ Sign-in emails link to the current public website URL in
 [`api/emailSender.ts`](../api/emailSender.ts); update that link if the website
 address changes.
 
+## Signup monitoring
+
+After deployment, the API logs `ShapeMatchSignupCreated` with the normalized
+email address when verification creates a new login. Repeat sign-ins do not
+produce this event. Account deletion does not delete the log. Application
+Insights currently retains it for 30 days; exports or other retention settings
+may keep copies longer. Restrict log and export access because these events
+contain personal data.
+
+In the existing Application Insights resource, open **Logs** to see recorded
+signup events:
+
+```kusto
+traces
+| where message startswith "ShapeMatchSignupCreated "
+| extend email = tostring(parse_json(substring(message, strlen("ShapeMatchSignupCreated "))).email)
+| project timestamp, email
+| order by timestamp desc
+```
+
+For estimated daily totals, replace the last two lines with:
+
+```kusto
+| summarize estimatedSignups = sum(itemCount) by bin(timestamp, 1d)
+| order by timestamp desc
+```
+
+Application Insights sampling can omit individual addresses and makes totals
+estimates. Ingestion delays, telemetry loss, retention, and the daily ingestion
+cap can also affect results. Earlier signups are not backfilled, and these logs
+are not a complete or durable account inventory.
+
 ## Local development and validation
 
 Install dependencies and run the local checks:

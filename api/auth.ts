@@ -98,7 +98,9 @@ export class EmailAuth {
     await this.sender.sendCode(email, code);
   }
 
-  async verifyCode(emailInput: unknown, codeInput: unknown): Promise<{ token: string; expiresAt: number }> {
+  async verifyCode(
+    emailInput: unknown, codeInput: unknown, reportSignup?: (email: string) => void,
+  ): Promise<{ token: string; expiresAt: number }> {
     const email = normalizeEmail(emailInput);
     if (typeof codeInput !== 'string' || !/^\d{6}$/.test(codeInput)) {
       throw new InputError('Enter the six-digit code from your email.');
@@ -134,7 +136,8 @@ export class EmailAuth {
     }
     if (!verified) throw new AuthenticationError('That code is invalid or expired. Request a new code.');
 
-    const account = await this.getOrCreateAccount(email, emailKey);
+    const { account, created } = await this.getOrCreateAccount(email, emailKey);
+    if (created) reportSignup?.(email);
     if (account.status !== 'active') throw new AuthenticationError('That code is invalid or expired. Request a new code.');
 
     const token = randomBytes(32).toString('base64url');
@@ -190,16 +193,17 @@ export class EmailAuth {
     }
   }
 
-  private async getOrCreateAccount(email: string, emailKey: string): Promise<AccountRecord> {
+  private async getOrCreateAccount(email: string, emailKey: string): Promise<{ account: AccountRecord; created: boolean }> {
     const current = await this.store.getAccount(emailKey);
-    if (current) return current;
+    if (current) return { account: current, created: false };
     try {
-      return await this.store.createAccount({
+      const account = await this.store.createAccount({
         emailKey, accountId: randomUUID(), email, status: 'active',
       });
+      return { account, created: true };
     } catch (error) {
       const concurrent = await this.store.getAccount(emailKey);
-      if (concurrent) return concurrent;
+      if (concurrent) return { account: concurrent, created: false };
       throw error;
     }
   }

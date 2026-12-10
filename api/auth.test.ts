@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EmailAuth, type AccountRecord, type AuthStore, type ChallengeRecord, type EmailSender, type SessionRecord } from './auth.ts';
 
 class MemoryAuthStore implements AuthStore {
@@ -58,6 +58,97 @@ class MemoryEmailSender implements EmailSender {
 }
 
 describe('email sign-in', () => {
+  it('logs a verified new signup through the Function request handler', async () => {
+    const sender = new MemoryEmailSender();
+    const handlers = new Map<string, (
+      request: { method: string; headers: Headers; text: () => Promise<string> },
+      context: { invocationId: string; info: (message: string) => void; error: () => void },
+    ) => Promise<{ status?: number; jsonBody?: unknown }>>();
+    vi.doMock('@azure/functions', () => ({
+      app: {
+        setup: () => {},
+        http: (name: string, options: { handler: NonNullable<ReturnType<typeof handlers.get>> }) => {
+          handlers.set(name, options.handler);
+        },
+      },
+    }));
+    vi.doMock('./authStore.ts', () => ({ TableAuthStore: MemoryAuthStore }));
+    vi.doMock('./emailSender.ts', () => ({ CommunicationEmailSender: class {
+      sendCode(address: string, code: string) { return sender.sendCode(address, code); }
+    } }));
+    vi.doMock('./tableStore.ts', () => ({ TablePlayerStore: class {} }));
+    for (const name of [
+      'TABLE_ENDPOINT', 'TABLE_NAME', 'ACCOUNTS_TABLE_NAME', 'AUTH_STATE_TABLE_NAME',
+      'ACS_EMAIL_SENDER', 'ACS_EMAIL_ENDPOINT', 'AUTH_OTP_PEPPER',
+    ]) vi.stubEnv(name, 'test-configuration-with-at-least-32-characters');
+
+    try {
+      await import('./index.ts');
+      const requestCode = handlers.get('authRequestCode');
+      const verifyCode = handlers.get('authVerifyCode');
+      if (!requestCode || !verifyCode) throw new Error('Authentication handlers not registered.');
+      const info = vi.fn();
+      const context = { invocationId: 'test-invocation', info, error: vi.fn() };
+      const request = (body: object) => ({
+        method: 'POST', headers: new Headers(), text: async () => JSON.stringify(body),
+      });
+
+      await requestCode(request({ email: 'Player@example.com' }), context);
+      const code = sender.sent[0].code;
+      const incorrectCode = code === '000000' ? '000001' : '000000';
+      expect((await verifyCode(request({ email: 'Player@example.com', code: incorrectCode }), context)).status).toBe(401);
+      expect(info).not.toHaveBeenCalled();
+
+      const response = await verifyCode(request({ email: 'Player@example.com', code }), context);
+      expect(response.status ?? 200).toBe(200);
+      expect(info).toHaveBeenCalledExactlyOnceWith('ShapeMatchSignupCreated {"email":"player@example.com"}');
+      expect(JSON.stringify(response.jsonBody)).not.toContain('player@example.com');
+    } finally {
+      vi.doUnmock('@azure/functions');
+      vi.doUnmock('./authStore.ts');
+      vi.doUnmock('./emailSender.ts');
+      vi.doUnmock('./tableStore.ts');
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it('reports newly created verified accounts, not repeat sign-ins or failed codes', async () => {
+    let now = 1_800_000_000_000;
+    const store = new MemoryAuthStore();
+    const sender = new MemoryEmailSender();
+    const reportSignup = vi.fn();
+    const auth = new EmailAuth(store, sender, 'test-pepper-with-at-least-32-characters', () => now);
+    await auth.requestCode('player@example.com');
+    const code = sender.sent[0].code;
+    const incorrectCode = code === '000000' ? '000001' : '000000';
+    await expect(auth.verifyCode('player@example.com', incorrectCode, reportSignup)).rejects.toThrow();
+    expect(reportSignup).not.toHaveBeenCalled();
+    await auth.verifyCode('player@example.com', code, reportSignup);
+    expect(reportSignup).toHaveBeenCalledOnce();
+    expect(reportSignup).toHaveBeenCalledWith('player@example.com');
+
+    now += 60_000;
+    await auth.requestCode('player@example.com');
+    await auth.verifyCode('player@example.com', sender.sent[1].code, reportSignup);
+    expect(reportSignup).toHaveBeenCalledOnce();
+  });
+
+  it('does not report a signup when another request created the account first', async () => {
+    const store = new MemoryAuthStore();
+    const sender = new MemoryEmailSender();
+    const reportSignup = vi.fn();
+    const originalCreate = store.createAccount.bind(store);
+    vi.spyOn(store, 'createAccount').mockImplementation(async (account) => {
+      await originalCreate(account);
+      throw new Error('Already exists');
+    });
+    const auth = new EmailAuth(store, sender, 'test-pepper-with-at-least-32-characters');
+    await auth.requestCode('player@example.com');
+    await auth.verifyCode('player@example.com', sender.sent[0].code, reportSignup);
+    expect(reportSignup).not.toHaveBeenCalled();
+  });
+
   it('creates a persistent account session from a single email code', async () => {
     const now = 1_800_000_000_000;
     const store = new MemoryAuthStore();

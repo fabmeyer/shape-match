@@ -2,6 +2,53 @@
 
 Status: Validated
 
+## Signup monitoring preparation
+
+The earlier deployment was validated separately. Signup-monitoring validation
+has been rechecked after approved Azure Policy waivers.
+The user chose a portal view without notifications and defines signup as a new
+login created after successful email-code verification.
+
+Approved approach: use the existing Azure Functions Application Insights
+integration to emit a signup log event containing the normalized email address
+when account creation succeeds, but not on subsequent sign-ins or concurrent
+creation conflicts. The user explicitly approved storing email addresses in
+monitoring logs after being informed that they remain after account deletion
+until retention expires. The existing Application Insights retention is 30
+days; exported copies may persist longer. The user requested no in-app notice;
+privacy-notice and account-deletion obligations should be reviewed before deployment.
+Document a portal query showing signup counts over time; include the effects of
+sampling, retention, ingestion latency and missing historical events. Add
+focused automated tests. No new Azure resources, email notifications, or
+changes to the private data firewall are planned. Deploy the API after scoped
+validation; never apply the root template while its unrelated drift remains
+unresolved.
+
+Signup-monitoring validation:
+- [x] Check Node runtime, Azure authentication, Bicep validation and what-if.
+- [x] Run focused tests, type-check and API build.
+- [x] Verify applicable role assignments and record validation results.
+- [x] Re-evaluate Azure Policy after the approved waivers.
+
+### Approved policy waivers
+
+The user confirmed policy-owner authorization and approved three resource-scoped,
+90-day waivers under the existing `SecurityCenterBuiltIn` initiative:
+
+- Website storage `webpz6kzguf76kso` and package storage `pkgpz6kzguf76kso`:
+  the private-link and storage network-restriction audit definitions.
+- VNet `shapematch-vnet-pz6kzguf76kso`: the Azure Firewall and enhanced DDoS
+  protection audit definitions.
+
+These are waivers, not remediations: the specified audit findings would be
+exempted and their risks remain. They do not change resource network settings.
+Record the rationale and expiration, check permissions, then re-evaluate
+compliance. Do not waive unrelated definitions or the data account.
+The three approved waivers were created and read back with only the specified
+definition references. They expire on 2027-03-10 at 14:03:54 UTC. A completed
+policy rescan shows exactly those six findings as exempt and no noncompliant
+resources in the group. These waivers do not eliminate the underlying risks.
+
 ## Manual GitHub deployment preparation
 
 The user approved a manually triggered GitHub deployment for both the frontend
@@ -130,6 +177,10 @@ Bicep at `infra/main.bicep`, deployed at resource-group scope with Azure CLI.
 
 ## All validation checks pass
 
+- Signup-monitoring validation:
+  - [x] Core validation: CLI, authentication, Bicep build, validate and what-if.
+  - [x] Bicep linting (optional).
+  - [x] Azure Policy validation: approved waivers were verified after rescan.
 - [x] Manual deployment setup: scoped package-storage and identity validation,
       Bicep lint, policy review, workflow validation, build and role review.
 - [x] Validate and preview the deployment-access module. Repeat validation
@@ -206,6 +257,49 @@ Bicep at `infra/main.bicep`, deployed at resource-group scope with Azure CLI.
 
 ## Section 7: Validation Proof
 
+- 2026-12-10, signup monitoring: deployed the locally built API package to the
+  existing Function (deployment ID `5507a141-356c-49d4-a87a-8901aad7dbbe`).
+  Node 24 loaded the isolated production package; Azure zip deployment and
+  trigger sync succeeded. The public website returned 200, unauthenticated
+  profile returned 401, and an invalid verification request returned 400.
+  All four Function routes were registered. No email was sent and a real
+  signup event has not yet been verified. This deployed local uncommitted code;
+  a GitHub deployment from an older `main` can overwrite it.
+- Live role verification: the Function identity retains Table Data Contributor
+  and Blob Data Owner on the private data account, Blob Data Contributor on the
+  package account, Communication and Email Service Owner on ACS, and
+  Monitoring Metrics Publisher on Application Insights. The private data
+  firewall remains default-deny and shared-key access remains disabled.
+- 2026-12-10, approved waiver validation: all three resource-scoped
+  90-day waivers were read back with the intended initiative references and
+  expiry. A completed resource-group policy rescan returned zero noncompliant
+  resources; the six approved findings show `Exempt`, not remediated.
+- 2026-12-10, signup monitoring: Node 24.24.0 type-check, 12 targeted
+  authentication and route tests, frontend build and API build passed. The
+  existing Function runs Node 24. Azure CLI authentication, Bicep compilation,
+  resource-group validation, what-if and lint succeeded. What-if reported
+  substantial unrelated changes, including removals; do not apply the root
+  template. Static review found the existing resource-scoped Table, Blob, ACS,
+  monitoring and deployment roles; this change adds no role assignments.
+- Azure Policy reported four existing noncompliant resources: the three storage
+  accounts and VNet. Findings cover private link, storage network restrictions,
+  DDoS protection and routing internet traffic through Azure Firewall.
+  Remediation is outside the approved application-only deployment scope and
+  could change networking or incur cost. No deployment was performed.
+- Follow-up investigation: all reported policy effects are `audit` or
+  `auditIfNotExists`, not deny. The validation process is blocked, but those
+  audit effects do not themselves deny deployment. The data storage finding was
+  evaluated on 2026-12-09 at 17:36 UTC and reported zero private endpoint
+  connections; the account now has approved Blob and Table connections and a
+  default-deny firewall. The user-approved 2026-12-10 rescan completed and
+  confirmed the data account is compliant.
+  The website and package storage accounts intentionally allow public network
+  access; restricting them without an alternative access path would disrupt the
+  public site or deployments. They remain noncompliant after the rescan, as
+  does the VNet, which has no DDoS plan or firewall routes.
+  Review targeted, documented policy exemptions with the policy owner or plan
+  architectural remediation and costs; do not disable policies or modify the
+  networking without separate approval.
 - 2026-12-09T20:17+01:00: manual GitHub workflow run
   `https://github.com/fabmeyer/shape-match/actions/runs/48383073309` succeeded
   on its second attempt. The first attempt failed before deployment because

@@ -48,6 +48,7 @@ function dispatch(request: HttpRequest, context: InvocationContext, route: strin
     readJson: () => json(request),
     invocationId: context.invocationId,
     reportFailure: () => context.error('Account API request failed.', { invocationId: context.invocationId }),
+    reportSignup: (email) => context.info(`ShapeMatchSignupCreated ${JSON.stringify({ email })}`),
   });
 }
 

@@ -10,6 +10,7 @@ export interface ApiRequest {
   readJson(): Promise<unknown>;
   invocationId?: string;
   reportFailure?: () => void;
+  reportSignup?: (email: string) => void;
 }
 
 export function createApiHandler(
@@ -30,7 +31,7 @@ export function createApiHandler(
       }
       if (request.route === 'auth/verify-code' && request.method === 'POST') {
         const body = await request.readJson();
-        return { headers, jsonBody: await auth.verifyCode(field(body, 'email'), field(body, 'code')) };
+        return { headers, jsonBody: await auth.verifyCode(field(body, 'email'), field(body, 'code'), request.reportSignup) };
       }
       if (request.route === 'auth/logout' && request.method === 'POST') {
         await auth.logout(request.authorization);

@@ -202,6 +202,15 @@
 .tutorial svg { display: block; width: min(200px, 100%); height: auto; margin: 4px auto; }
 .tutorial-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .tutorial button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* wide screens: top right of the 3D view, below the toolbar (--toolbar-bottom, set by main.ts) and left of
+   the side panel (330 px + 16 px); at most so tall that the bottom 260 px stay free for the Target preview,
+   the heatmap legend and the account bar */
+@media (min-width: 701px) {
+  .tutorial {
+    top: calc(var(--toolbar-bottom, 64px) + 12px); right: 346px; bottom: auto; left: auto; transform: none;
+    max-height: max(160px, calc(100vh - var(--toolbar-bottom, 64px) - 12px - 260px));
+  }
+}
 @media (max-width: 700px) {
   .tutorial { max-height: 40vh; }
 }

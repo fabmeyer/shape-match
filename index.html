@@ -124,7 +124,7 @@
     #contextBar button:focus-visible, .ctx-weight input:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 1px; }
     #contextBar .ctx-close { font-size: 16px; line-height: 1; padding: 4px 8px; }
 
-    /* mouse help: bottom centre of the 3D view; hidden while the tutorial box sits there */
+    /* mouse help: bottom centre of the 3D view */
     #mouseHelp {
       position: fixed; bottom: 14px; left: calc((100vw - 330px) / 2); transform: translateX(-50%); z-index: 2;
       display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: calc(100vw - 330px - 420px);
@@ -133,7 +133,7 @@
     }
     #mouseHelp b { color: #fff; font-weight: 600; }
     #mouseHelp span { white-space: nowrap; }
-    body:has(#tutorial:not([hidden])) #mouseHelp, body.matching #mouseHelp { display: none; }
+    body.matching #mouseHelp { display: none; }
     @media (max-width: 900px) { #mouseHelp { display: none; } }
     #targetPreviewBox {
       position: fixed; right: 346px; bottom: 16px; z-index: 3; pointer-events: none;
@@ -143,15 +143,13 @@
     #targetPreview { display: block; width: 100%; aspect-ratio: 1; }
     body.matching #targetPreviewBox { visibility: hidden; }
 
-    /* heatmap legend (heatLegend.ts): lower left of the 3D view. heatLegend.ts lifts it above the tutorial box
-       and the account bar while they are shown (--legend-bottom), and hides it if there is no room (.crowded) */
+    /* heatmap legend (heatLegend.ts): always in the lower left corner of the 3D view */
     #heatLegend {
-      position: fixed; left: 16px; bottom: var(--legend-bottom, 16px); z-index: 3; width: 170px; box-sizing: border-box;
+      position: fixed; left: 16px; bottom: 16px; z-index: 3; width: 170px; box-sizing: border-box;
       padding: 6px 8px 8px; border: 1px solid #59616f; border-radius: 8px;
       background: rgba(22, 24, 29, 0.92); color: #e6e8ec; font-size: 11px;
     }
     body.matching #heatLegend { visibility: hidden; }
-    #heatLegend.crowded { display: none; }
     #heatLegend[hidden] { display: none; }
     .heat-legend-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 6px; font-weight: 600; }
     .heat-legend-buttons { display: flex; gap: 2px; flex: none; }
@@ -163,13 +161,12 @@
     .heat-legend-close:hover, .heat-legend-info:hover, .heat-legend-info[aria-expanded="true"] { background: #2a2e38; color: #fff; }
     .heat-legend-info[aria-expanded="true"] { border-color: #8ab4f8; }
     .heat-legend-close:focus-visible, .heat-legend-info:focus-visible { outline: 2px solid #8ab4f8; }
-    /* the explanation opens to the right of the legend, so the legend keeps its size; its bottom is the
-       legend's bottom, so it never reaches down into the tutorial box below */
+    /* the explanation opens to the right of the legend, so the legend keeps its size */
     .heat-legend-explain {
       position: absolute; left: calc(100% + 8px); bottom: 0; width: 270px; box-sizing: border-box;
       padding: 10px 12px; border: 1px solid #59616f; border-radius: 8px;
       background: rgba(22, 24, 29, 0.97); color: #e6e8ec; font-size: 12px; line-height: 1.4;
-      box-shadow: 0 6px 16px #0008; max-height: var(--legend-room, calc(100vh - 140px)); overflow-y: auto;
+      box-shadow: 0 6px 16px #0008; max-height: calc(100vh - var(--toolbar-bottom, 64px) - 40px); overflow-y: auto;
     }
     .heat-legend-explain[hidden] { display: none; }
     .heat-legend-explain h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; }

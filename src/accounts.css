@@ -30,9 +30,6 @@ body.account-locked > :not(#accountGate):not(script) { visibility: hidden !impor
 #accountMenu summary { cursor: pointer; padding: 6px 4px; }
 .account-menu-items { display: flex; flex-direction: column; align-items: stretch; }
 .account-menu-items button, .account-menu-items a { text-align: left; }
-body:has(#tutorial:not([hidden])) #accountBar {
-  max-width: calc((100vw - 340px) / 2 - 16px);
-}
 #accountSync { margin: 4px; max-width: 500px; }
 #accountDialog {
   width: min(540px, 85vw); max-height: 80vh; overflow-y: auto;

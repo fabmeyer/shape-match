@@ -355,8 +355,11 @@ let showHeatmap = true;
 let showHeatLegend = true;
 // the legend next to the 3D view explains the colours; it can be hidden (× or Display options)
 const heatLegend = new HeatLegend(document.getElementById('heatLegend') as HTMLElement);
-// lower left: it stays above the tutorial box and the account bar, never on top of them
-heatLegend.keepClear(['tutorial', 'accountBar', 'mouseHelp'], document.getElementById('toolbar') as HTMLElement);
+// the toolbar's bottom edge, for what sits below it (the tutorial box in game.css, the legend's explanation)
+const toolbarElement = document.getElementById('toolbar') as HTMLElement;
+new ResizeObserver(() => {
+  document.body.style.setProperty('--toolbar-bottom', `${Math.ceil(toolbarElement.getBoundingClientRect().bottom)}px`);
+}).observe(toolbarElement);
 const heatParams = new ArrayBuffer(16); // struct Heat: resU, resV (u32), cold, hot (f32, world units)
 const heatInts = new Uint32Array(heatParams);
 const heatFloats = new Float32Array(heatParams);

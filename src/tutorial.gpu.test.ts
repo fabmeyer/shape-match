@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe('tutorial and game flow', () => {
-  it('keeps the centered bottom tutorial clear of player controls', async () => {
+  it('puts the tutorial top right on wide screens, bottom centre on narrow ones, clear of player controls', async () => {
     const root = fixture();
     root.dataset.tutorialTest = '';
     const tutorial = root.querySelector<HTMLElement>('#tutorial')!;
@@ -61,8 +61,14 @@ describe('tutorial and game flow', () => {
         await page.viewport(width, height);
         const panel = tutorial.getBoundingClientRect();
         const account = bar.getBoundingClientRect();
-        expect(panel.left + panel.width / 2).toBeCloseTo(window.innerWidth / 2);
-        expect(window.innerHeight - panel.bottom).toBeCloseTo(18);
+        if (width > 700) {
+          // top right of the 3D view: left of the 330 px side panel, below the toolbar (64 px without one)
+          expect(panel.right).toBeCloseTo(window.innerWidth - 346);
+          expect(panel.top).toBeCloseTo(76);
+        } else {
+          expect(panel.left + panel.width / 2).toBeCloseTo(window.innerWidth / 2);
+          expect(window.innerHeight - panel.bottom).toBeCloseTo(18);
+        }
         expect(
           panel.left < account.right && panel.right > account.left
           && panel.top < account.bottom && panel.bottom > account.top,

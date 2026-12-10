@@ -69,7 +69,6 @@ export class HeatLegend {
   private legendOn = true;
   private scaleKnown = false;
   private last = '';
-  private legendHeight = 130; // measured while shown; used to decide whether it fits above the tutorial box
   private info: HTMLButtonElement;
   private explain: HTMLElement;
   onClose?: () => void; // the close button: main.ts switches the legend off in the Show menu
@@ -116,51 +115,6 @@ export class HeatLegend {
       }
     }
     this.update();
-  }
-
-  // Placement: the legend sits in the lower left of the 3D view. Boxes that also live down there (the tutorial,
-  // the account bar; looked up by id, so they may appear later) push it up: its bottom goes above the highest of
-  // them. Its explanation opens to the right with the same bottom, so it stays above them too. If the legend no
-  // longer fits between them and the toolbar, it is hidden (.crowded) until there is room again.
-  keepClear(ids: string[], toolbar: HTMLElement): void {
-    let pending = false;
-    const schedule = () => {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(() => { pending = false; this.place(ids, toolbar); });
-    };
-    const resize = new ResizeObserver(schedule);
-    const watched = new Set<Element>();
-    const watch = () => {
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && !watched.has(el)) { watched.add(el); resize.observe(el); }
-      }
-    };
-    // a box appears, disappears or is shown or hidden: place again
-    new MutationObserver(() => { watch(); schedule(); })
-      .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-    resize.observe(toolbar);
-    window.addEventListener('resize', schedule);
-    watch();
-    schedule();
-  }
-
-  private place(ids: string[], toolbar: HTMLElement): void {
-    const margin = 12;
-    let bottom = 16;
-    for (const id of ids) {
-      const el = document.getElementById(id);
-      if (!el || el.hidden || el.getClientRects().length === 0) continue;
-      bottom = Math.max(bottom, window.innerHeight - el.getBoundingClientRect().top + margin);
-    }
-    const room = window.innerHeight - bottom - toolbar.getBoundingClientRect().bottom - margin;
-    this.root.style.setProperty('--legend-bottom', `${Math.round(bottom)}px`);
-    this.root.style.setProperty('--legend-room', `${Math.max(0, Math.floor(room))}px`);
-    if (!this.root.hidden && !this.root.classList.contains('crowded')) this.legendHeight = this.root.offsetHeight;
-    const crowded = room < this.legendHeight;
-    this.root.classList.toggle('crowded', crowded);
-    if (crowded) this.setExplain(false);
   }
 
   set heatmap(on: boolean) { this.heatmapOn = on; this.update(); }

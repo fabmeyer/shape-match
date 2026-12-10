@@ -12,6 +12,8 @@ evaluates the surfaces on the GPU, and the Shape distance between them is measur
 too. The plan is in [docs/PLAN.md](docs/PLAN.md), the terms in [GLOSSARY.md](GLOSSARY.md),
 the decisions in [docs/adr](docs/adr/). The game starts at the Title and the Board; for
 development, `?task=house` opens a Level directly on the Workbench, past the locks and tutorial.
+`?reset` (development server only) starts as on a first visit: it deletes the progress, tutorial state and
+cached account data this browser keeps for the game (the login stays), then removes itself from the address.
 
 On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
 edits or replayed from the Title screen; completion or skipping is remembered in the browser.

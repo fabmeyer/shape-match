@@ -1,6 +1,6 @@
 import { quat } from 'wgpu-matrix';
 import { initWebGPU } from './webgpu-init.ts';
-import { ArcballCamera, VIEW_LABELS, type ViewName } from './arcball.ts';
+import { ArcballCamera, isMoveGesture, VIEW_LABELS, type ViewName } from './arcball.ts';
 import { getPoint, getWeight, setWeight, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './controlNet.ts';
 import { PointDragger } from './pointDrag.ts';
 import { History } from './history.ts';
@@ -507,7 +507,7 @@ let showWalkers = false;  // row curves, walkers and iso-curve at the current (u
 let showMarker = true;    // the pink dot S(u, v) on the surface
 let showTessellation = false;
 let showOverlay = false;
-let showPreview = true;
+let showPreview = false;  // true: the Target only in the corner window; false: side by side in the 3D view
 let gradeCurrent = false;
 let hintVisible = false;
 let hintIndex: number | undefined;
@@ -550,20 +550,53 @@ function updateContextBar(selected: number[]) {
   ctxWeightLabel.hidden = !task.tools.weights;
 }
 
-// where the bar goes: above and to the right of the selection's centre, kept inside the 3D view
+// where the bar goes: above and to the right of the selection's centre, kept inside the 3D view;
+// the grip (index.html .ctx-grip) moves it, and it keeps that place next to the selection while the view moves
 const CONTEXT_OFFSET = { x: 24, y: -56 };
+const contextOffset = { ...CONTEXT_OFFSET };
+let contextAnchor: [number, number] | null = null;
+let gripDrag: { pointerId: number; x: number; y: number; left: number; top: number } | null = null;
 function placeContextBar() {
   const anchor = visibleSelection().size > 0 ? dragger.screenCentre() : null;
   const show = anchor !== null && !matchShow;
   if (contextBar.hidden === show) contextBar.hidden = !show;
+  contextAnchor = show ? anchor : null;
   if (!anchor || !show) return;
   const view = canvas.getBoundingClientRect();
   const w = contextBar.offsetWidth, h = contextBar.offsetHeight;
-  const x = Math.min(Math.max(anchor[0] + CONTEXT_OFFSET.x, view.left + 8), view.right - w - 8);
-  const y = Math.min(Math.max(anchor[1] + CONTEXT_OFFSET.y, view.top + 64), view.bottom - h - 8);
+  const x = Math.min(Math.max(anchor[0] + contextOffset.x, view.left + 8), view.right - w - 8);
+  const y = Math.min(Math.max(anchor[1] + contextOffset.y, view.top + 64), view.bottom - h - 8);
   contextBar.style.left = `${Math.round(x)}px`;
   contextBar.style.top = `${Math.round(y)}px`;
 }
+const ctxGrip = document.getElementById('ctxGrip') as HTMLElement;
+ctxGrip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !contextAnchor) return;
+  e.preventDefault(); // no text selection while dragging
+  ctxGrip.setPointerCapture(e.pointerId);
+  const r = contextBar.getBoundingClientRect();
+  gripDrag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+  contextBar.classList.add('dragging');
+});
+ctxGrip.addEventListener('pointermove', (e) => {
+  if (!gripDrag || e.pointerId !== gripDrag.pointerId || !contextAnchor) return;
+  contextOffset.x = gripDrag.left + e.clientX - gripDrag.x - contextAnchor[0];
+  contextOffset.y = gripDrag.top + e.clientY - gripDrag.y - contextAnchor[1];
+  placeContextBar();
+});
+const endGripDrag = (e: PointerEvent) => {
+  if (!gripDrag || e.pointerId !== gripDrag.pointerId) return;
+  gripDrag = null;
+  contextBar.classList.remove('dragging');
+  // keep where it actually is: a drag past the edge of the view leaves no invisible extra offset
+  if (contextAnchor) {
+    const r = contextBar.getBoundingClientRect();
+    contextOffset.x = r.left - contextAnchor[0];
+    contextOffset.y = r.top - contextAnchor[1];
+  }
+};
+ctxGrip.addEventListener('pointerup', endGripDrag);
+ctxGrip.addEventListener('pointercancel', endGripDrag);
 const paramPanel = document.getElementById('paramPanel') as HTMLDetailsElement;
 const mathPanel = document.getElementById('mathPanel') as HTMLDetailsElement;
 const mathValues = document.getElementById('mathValues') as HTMLElement;
@@ -974,7 +1007,6 @@ function setLearner(next: ControlNet, keepHistory = false) {
 
 function loadTask(next: Task) {
   task = next;
-  camera.reset(startDistance());
   lastMeasurement = undefined;
   gradeCurrent = false;
   hintVisible = false;
@@ -1002,7 +1034,24 @@ function loadTask(next: Task) {
   syncGraderControls();
   // the target's control points (solution switch) are never selected: all flags stay 0
   setLearner(cloneNet(task.start));
+  const view = viewFraming();
+  camera.reset(view.distance, view.target);
   updateOverlayNotice();
+}
+
+// where the camera looks: with the Target preview at the Learner surface alone, otherwise midway between
+// the Learner surface and the Target beside it
+const SINGLE_HALF_WIDTH = 1.15; // margin around one surface's bounding sphere
+function viewFraming(): { target: number[]; distance: number } {
+  const learnerBox = targetBounds(net);
+  if (showPreview) {
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const distance = learnerBox.radius * SINGLE_HALF_WIDTH / (Math.tan(camera.fovY / 2) * Math.min(aspect, 1));
+    return { target: learnerBox.centre, distance: Math.max(2, distance) };
+  }
+  const targetBox = targetBounds(task.target);
+  const between = learnerBox.centre.map((c, axis) => (c + targetBox.centre[axis] + (axis === 0 ? TARGET_OFFSET : 0)) / 2);
+  return { target: between, distance: startDistance() };
 }
 
 // the game screens in front of the Workbench: Title, Board, Order, Result (game.ts)
@@ -1068,10 +1117,10 @@ if (requested) {
 // ---------------------------------------------------------
 
 // No modes: the left button does what is under the mouse (pointDrag.ts). An arrow, a control point or Shift
-// belongs to the point dragger; any other left drag rotates the view; the right or middle button moves it
+// belongs to the point dragger; any other left drag rotates; Ctrl-drag and right or middle drag move the view
 camera.gesture = (e) => {
-  if (e.button === 0) return dragger.claims(e) ? null : 'rotate';
-  return 'move';
+  if (isMoveGesture(e)) return 'move';
+  return dragger.claims(e) ? null : 'rotate';
 };
 dragger.enabled = showPoints;
 
@@ -1101,7 +1150,10 @@ flipButton.addEventListener('click', () => {
   showView(camera.view);
 });
 camera.onViewChange = showView; // rotating a straight-on view makes it a perspective view again
-document.getElementById('resetView')!.addEventListener('click', () => camera.reset(startDistance()));
+document.getElementById('resetView')!.addEventListener('click', () => {
+  const view = viewFraming();
+  camera.reset(view.distance, view.target);
+});
 
 // points you can't see can't be picked: hiding them leaves only the camera on the mouse
 const pointsSwitch = document.getElementById('togglePoints') as HTMLInputElement;
@@ -1153,10 +1205,15 @@ overlaySwitch.addEventListener('change', () => {
 });
 const previewSwitch = document.getElementById('toggleTargetPreview') as HTMLInputElement;
 const previewBox = document.getElementById('targetPreviewBox') as HTMLElement;
-previewSwitch.checked = true;
+const VIEW_GLIDE_MS = 450;
+previewSwitch.checked = showPreview;
+previewBox.hidden = !showPreview;
+// the Target moves between the 3D view and the corner window; the camera follows what is left to see
 previewSwitch.addEventListener('change', () => {
   showPreview = previewSwitch.checked;
   previewBox.hidden = !showPreview;
+  const view = viewFraming();
+  camera.frame(view.target, view.distance, reducedMotion() ? 0 : VIEW_GLIDE_MS);
 });
 document.getElementById('hint')!.addEventListener('click', () => {
   hintVisible = true;
@@ -1246,6 +1303,7 @@ function frame() {
   const learnerGpu = learner!;
   const targetGpu = target!;
   const previewGpu = previewTarget!;
+  camera.update(now);
   cameraData.set(camera.viewProjection(canvas.width / canvas.height), 0);
   cameraData.set(camera.eyeHomogeneous, 16); // w = 0 in the straight-on views: orthographic
   cameraData.set([canvas.width, canvas.height, 0, 0], 20);
@@ -1279,7 +1337,9 @@ function frame() {
     device.queue.writeBuffer(targetColorBuffer, 16, model as Float32Array<ArrayBuffer>);
     ghostTarget = showOverlay;
   }
-  const targetReady = !showOverlay || !grader.align || !!lastMeasurement?.distance.fit || !!matchShow;
+  // with the Target preview, the Target stays out of the 3D view unless the overlay or Hand-in brings it over
+  const targetShown = !showPreview || showOverlay || !!matchShow;
+  const targetReady = targetShown && (!showOverlay || !grader.align || !!lastMeasurement?.distance.fit || !!matchShow);
   const helpers = !matchShow;
 
   const encoder = device.createCommandEncoder();
@@ -1328,7 +1388,7 @@ function frame() {
   if (helpers && showPoints) learnerGpu.drawStems(pass);
   if (helpers && showPolygon) learnerGpu.drawPolygon(pass);
 
-  if (helpers && showSolution && !showOverlay) {
+  if (helpers && showSolution && !showOverlay && !showPreview) {
     if (showPolygon) targetGpu.drawPolygon(pass);
     targetGpu.drawPoints(pass);
   }

@@ -4,7 +4,7 @@ type TutorialAction = 'rotate' | 'select' | 'move' | 'select-several' | 'hand-in
 
 const STEPS: { title: string; text: string; action?: TutorialAction; weight?: boolean }[] = [
   { title: 'Welcome to Shape Match', text: 'Shape the violet Learner surface to match the orange Target. This guided Level is a real Level: your edits and Hand-in count.' },
-  { title: 'Rotate the view', text: 'Drag on an empty spot of the 3D view to see both surfaces from another angle. Drag with the right mouse button to move the view, and scroll to zoom.', action: 'rotate' },
+  { title: 'Rotate the view', text: 'Drag on an empty spot of the 3D view to see both surfaces from another angle. Right-drag or Ctrl+drag to move the view, and scroll to zoom.', action: 'rotate' },
   { title: 'Select a control point', text: 'Click one of the points around the violet surface. A click on an empty spot clears the selection again.', action: 'select' },
   { title: 'Move a point', text: 'Drag one of the coloured arrows at the selected point. Moving a control point changes the nearby surface.', action: 'move' },
   { title: 'Select several points', text: 'Hold Shift and click more points, or hold Shift and drag a rectangle around them. The arrows then move the whole group. Points that lie on top of each other, like the tip of a leaf or a corner seen from Top, Front or Side, are picked together with a rectangle.', action: 'select-several' },

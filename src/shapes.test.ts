@@ -85,7 +85,7 @@ describe('car', () => {
   const car = shapes.find((s) => s.id === 'car')!.net;
 
   it('uses fewer control points while retaining two wheels and a raised cabin', () => {
-    expect(car.countU * car.countV).toBeLessThanOrEqual(92);
+    expect(car.countU * car.countV).toBeLessThanOrEqual(76);
     const outline = Array.from({ length: 1101 }, (_, i) => evaluate(car, i / 1100, 0.5).point);
     for (const centre of CAR_WHEELS.centres) {
       expect(Math.min(...outline.map(([, y, z]) => Math.hypot(y - centre, z - (CAR_WHEELS.axle - CAR_WHEELS.radius))))).toBeLessThan(0.01);

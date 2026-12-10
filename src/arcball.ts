@@ -18,6 +18,10 @@ export const VIEW_LABELS: Record<Exclude<ViewName, 'perspective'>, [string, stri
   side: ['Side', 'Other side'],
 };
 
+export function isMoveGesture(e: PointerEvent): boolean {
+  return e.button !== 0 || (e.ctrlKey && !e.shiftKey);
+}
+
 // the camera orientation of a straight-on view; flipped = from the opposite side: half a turn around the
 // screen's up direction, so up stays up and only left and right change (one surface can hide the
 // other in a straight-on view; flipping shows the one behind)
@@ -34,8 +38,8 @@ export class ArcballCamera {
   enabled = true;
   // what a drag that starts with this pointer press does: turn the view around the target, move it (target and
   // eye together) in the view plane, or nothing (the press belongs to someone else, e.g. a control point).
-  // Default: the left button rotates, the right and middle buttons move. main.ts asks the point dragger first.
-  gesture: (e: PointerEvent) => 'rotate' | 'move' | null = (e) => (e.button === 0 ? 'rotate' : 'move');
+  // Default: the left button rotates; Ctrl-drag and the right and middle buttons move.
+  gesture: (e: PointerEvent) => 'rotate' | 'move' | null = (e) => (isMoveGesture(e) ? 'move' : 'rotate');
   view: ViewName = 'perspective';
   flipped = false; // a straight-on view seen from the opposite side (Bottom, Back, Other side)
   onViewChange: (view: ViewName) => void = () => {}; // e.g. rotating leaves a straight-on view
@@ -46,6 +50,8 @@ export class ArcballCamera {
   private lastPixel = { x: 0, y: 0 };
   private perspectiveOrientation: Quat = quat.identity(); // to come back to the last free view
   private home: { target: Vec3; orientation: Quat }; // the starting view, for reset()
+  // a smooth move of the target and distance (frame()); the learner's own drag or zoom stops it
+  private glide: { target: Vec3; distance: number; toTarget: Vec3; toDistance: number; start: number; ms: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, opts: { target?: number[]; distance?: number; orientation?: Quat } = {}) {
     this.target = vec3.fromValues(...((opts.target ?? [0, 0, 0]) as [number, number, number]));
@@ -57,6 +63,7 @@ export class ArcballCamera {
       if (!this.enabled || e.button > 2) return;
       const kind = this.gesture(e);
       if (!kind) return;
+      this.glide = null;
       canvas.setPointerCapture(e.pointerId);
       this.dragging = kind;
       this.last = this.toBall(canvas, e);
@@ -85,8 +92,32 @@ export class ArcballCamera {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button moves the view
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      this.glide = null;
       this.distance = Math.min(50, Math.max(0.5, this.distance * Math.exp(e.deltaY * 0.001)));
     }, { passive: false });
+  }
+
+  // moves the view to look at a new point from a new distance, keeping the angle; ms = 0: at once
+  frame(target: ArrayLike<number>, distance: number, ms = 0, now = performance.now()): void {
+    const toTarget = vec3.fromValues(target[0], target[1], target[2]);
+    if (ms <= 0) {
+      this.glide = null;
+      this.target = toTarget;
+      this.distance = distance;
+      return;
+    }
+    this.glide = { target: vec3.clone(this.target), distance: this.distance, toTarget, toDistance: distance, start: now, ms };
+  }
+
+  // advances a smooth move started by frame(); call it once per frame
+  update(now = performance.now()): void {
+    const g = this.glide;
+    if (!g) return;
+    const t = Math.min(1, Math.max(0, (now - g.start) / g.ms));
+    const s = t * t * (3 - 2 * t); // eases in and out
+    this.target = vec3.lerp(g.target, g.toTarget, s);
+    this.distance = g.distance * Math.pow(g.toDistance / g.distance, s); // zooming feels even on a log scale
+    if (t >= 1) this.glide = null;
   }
 
   private toBall(canvas: HTMLCanvasElement, e: PointerEvent): Vec3 {
@@ -134,10 +165,11 @@ export class ArcballCamera {
     this.orientation = straightOrientation(this.view, this.flipped);
   }
 
-  // back to the starting perspective view: its angle and target, at the given distance
-  // (the caller picks the distance, so both surfaces fit the window as it is now)
-  reset(distance: number): void {
-    this.target = vec3.clone(this.home.target);
+  // back to the starting perspective view: its angle, at the given target and distance
+  // (the caller picks them, so what should be seen fits the window as it is now)
+  reset(distance: number, target: ArrayLike<number> = this.home.target): void {
+    this.glide = null;
+    this.target = vec3.fromValues(target[0], target[1], target[2]);
     this.orientation = quat.clone(this.home.orientation);
     this.perspectiveOrientation = quat.clone(this.home.orientation);
     this.distance = distance;

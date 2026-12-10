@@ -19,12 +19,14 @@ On the first visit, **Play** starts a guided Level 1. The tutorial can be skippe
 edits or replayed from the Board (Tutorial button); completion or skipping is remembered in the browser.
 On the Workbench, **Show → Tessellation** shows the triangles used to draw both
 surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
-Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**
+Best fit; **Target preview** moves the Target out of the 3D view into a small window in the lower right
+corner that follows the camera, and centres the view on your surface (off: both side by side, the view centred
+between them). The **Hint**
 button suggests an editable point direction or weight change without reducing Stars.
 The side panel has three tabs: **Task** (Match, Hand in, Hint), **Shape** (selected points, weights, knots,
 Reset points) and **Explore** (the parameter, partition and formula views). While control points are selected, a
-context bar next to them shows their name and weight. There are no editing modes: drag on empty space to rotate,
-right-drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
+context bar next to them shows their name and weight; drag its dotted grip to move it out of the way. There are no editing modes: drag on empty space to rotate,
+right-drag or Ctrl+drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
 several, drag an arrow to move the selection. Undo: Ctrl+Z, Redo: Ctrl+Y.
 On the shape-library Levels, **Knots** inserts a knot in u or v at the pink dot's value (Boehm's
 algorithm): the shape stays the same and the net gets one more row or column of control points;

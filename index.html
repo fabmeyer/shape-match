@@ -106,10 +106,22 @@
     /* context bar next to the selection; main.ts positions it every frame */
     #contextBar {
       position: fixed; z-index: 4; display: flex; align-items: center; gap: 8px;
-      padding: 5px 6px 5px 12px; border: 1px solid #4a4f5c; border-radius: 10px;
+      padding: 5px 6px 5px 4px; border: 1px solid #4a4f5c; border-radius: 10px;
       background: rgba(30, 32, 39, 0.96); box-shadow: 0 6px 18px #0009; color: #e6e8ec; font-size: 13px;
     }
     #contextBar[hidden], body.matching #contextBar { display: none; }
+    /* drag handle: a 2 × 3 grid of dots */
+    .ctx-grip {
+      align-self: stretch; display: flex; align-items: center; justify-content: center;
+      width: 16px; margin-right: -2px; border-radius: 6px; cursor: grab; touch-action: none;
+    }
+    .ctx-grip::before {
+      content: ''; width: 9px; height: 15px;
+      background: radial-gradient(circle, #8a90a0 1.3px, transparent 1.7px) 0 0 / 4.5px 5px;
+    }
+    .ctx-grip:hover { background: #2a2e38; }
+    .ctx-grip:hover::before { filter: brightness(1.4); }
+    #contextBar.dragging, #contextBar.dragging .ctx-grip { cursor: grabbing; }
     #ctxName { font-weight: 600; white-space: nowrap; }
     .ctx-weight { display: inline-flex; align-items: center; gap: 6px; color: #c9ccd3; }
     .ctx-weight[hidden] { display: none; }
@@ -280,7 +292,7 @@
   </style>
 </head>
 <body>
-  <canvas id="gpuCanvas" aria-label="3D view. Drag to rotate, right-drag to move, scroll to zoom. Click a control point to select it, Shift+click or Shift+drag to select several, drag an arrow to move them"></canvas>
+  <canvas id="gpuCanvas" aria-label="3D view. Drag to rotate, right-drag or Ctrl+drag to move, scroll to zoom. Click a control point to select it, Shift+click or Shift+drag to select several, drag an arrow to move them"></canvas>
   <div id="matchStatus" role="status" aria-live="polite" hidden></div>
 
   <div id="toolbar">
@@ -371,8 +383,8 @@
         <span class="track"></span>
         Overlay
       </label>
-      <label class="switch" title="Show the Target in the corner">
-        <input id="toggleTargetPreview" type="checkbox" role="switch" checked>
+      <label class="switch" title="Show the Target in a small window in the corner instead of beside your surface">
+        <input id="toggleTargetPreview" type="checkbox" role="switch">
         <span class="track"></span>
         Target preview
       </label>
@@ -607,6 +619,7 @@
 
   <!-- context bar (main.ts): next to the selected control points, only while some are selected -->
   <div id="contextBar" role="toolbar" aria-label="Selected control points" hidden>
+    <span id="ctxGrip" class="ctx-grip" title="Drag to move this bar" aria-hidden="true"></span>
     <span id="ctxName"></span>
     <label id="ctxWeightLabel" class="ctx-weight">w
       <input id="ctxWeight" type="number" min="0.1" max="5" step="0.001" aria-label="Weight of the selected points">
@@ -617,7 +630,7 @@
 
   <!-- what the mouse does: there are no modes (pointDrag.ts) -->
   <div id="mouseHelp" aria-hidden="true">
-    <span><b>Drag</b> rotate</span><span><b>Right-drag</b> move</span><span><b>Scroll</b> zoom</span>
+    <span><b>Drag</b> rotate</span><span><b>Right-drag / Ctrl+drag</b> move</span><span><b>Scroll</b> zoom</span>
     <span><b>Click</b> a point</span><span><b>Shift</b> several</span>
   </div>
 
@@ -646,7 +659,7 @@
     <div class="heat-legend-note">yellow to red: further off. In % of the Target's size</div>
   </div>
 
-  <div id="targetPreviewBox" aria-label="Target preview">
+  <div id="targetPreviewBox" aria-label="Target preview" hidden>
     <canvas id="targetPreview" aria-label="3D Target preview"></canvas>
     <span>Target</span>
   </div>

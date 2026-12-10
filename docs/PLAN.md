@@ -17,10 +17,12 @@ The following changes are agreed and implemented.
   math and Developer tools in collapsible sections. Keep the selected point's weight visible and
   editable where the Level permits it. Target desktop Chrome and Edge with WebGPU and mouse input.
 - **Visualizations (implemented):** independently toggle the actual rendered triangle wireframe, a Best-fit overlay,
-  and a corner Target preview synchronized with the main camera's rotation. In the overlay, the Target
+  and a corner Target preview synchronized with the main camera's rotation. The preview replaces the
+  side-by-side Target in the 3D view and centres the camera on the Learner surface; turning it off brings
+  the Target back beside it and centres the camera between both. In the overlay, the Target
   is translucent and its control net is hidden; editing remains usable and disabling the overlay
   restores the side-by-side view without changing control points. Show tessellation on both visible
-  surfaces, including overlay and preview. Tessellation and overlay default off, preview on; toggles
+  surfaces, including overlay and preview. Tessellation, overlay and preview default off; toggles
   reset on each visit and each new Level starts in Perspective.
 - **Hints (implemented):** offer unlimited on-demand Hints without a Star penalty. Highlight an editable point and
   suggest an axis direction or weight increase/decrease without the exact Target value. Update as the
@@ -140,9 +142,9 @@ Each Level has its own Layout, shared by its Target and its starting Learner sur
 | 8 | cup | revolution, profile turns back | 9×6, 2×2 | wall thickness |
 | 9 | mushroom | revolution | 9×6, 2×2 | an overhang |
 | 10 | boat | loft: closed hull with deck and cabin, stem and transom | 11×7, 2×2 | a body closed at both ends, a cabin on the deck |
-| 11 | car (**final challenge**) | extrusion of the side outline: box body, trapezoid cabin, two wheel arcs | 23×4, 2×1 | everything at once: straight panels, double knots for corners, wheels that are only round through weights |
+| 11 | car (**final challenge**) | extrusion of the side outline: body with sloped front and back, two wheel arcs | 19×4, 2×1 | everything at once: straight panels, double knots for corners, wheels that are only round through weights |
 
-**The car in detail**: like a car drawn from basic shapes, with a body, a cabin and two round wheels. The outline seen from the side is pushed across the car's width, like the house. The outline is degree 2 with every interior knot twice, so it is 11 pieces with sharp corners between them. A straight piece has its middle control point halfway between its ends. A wheel is two quarter circles below the body whose corner points have weight √2/2. It has 92 control points, down from 116.
+**The car in detail**: like a car drawn from basic shapes, with one body (front face, a single hood-and-windscreen slope, a flat roof and a rear slope) and two round wheels. The outline seen from the side is pushed across the car's width, like the house. The outline is degree 2 with every interior knot twice, so it is 9 pieces with sharp corners between them. A straight piece has its middle control point halfway between its ends. A wheel is two quarter circles below the body whose corner points have weight √2/2. It has 76 control points, down from 92 (and 116 before that).
 
 **Starting surfaces**: Tent and Star are flattened and stretched; House is also narrower in y. Boat has an undistorted, half-height baseline; Car starts with flat wheels (wheel depth 0, weight 1 at the wheel corners). Revolutions are flattened and lean backwards while keeping their rings round. Seeded attempts vary the deformation more broadly (initially 70–110% of its baseline per axis, with 85–120% scaling), narrowing toward the baseline after repeated rejections. They retain round rings and keep starting RMS within 20% of the baseline. Starts keep the Target's Layout (ADR 0001) and, except the car's wheel corners, its weights.
 

@@ -1,5 +1,5 @@
 import { mat4, vec3, type Mat4 } from 'wgpu-matrix';
-import type { ArcballCamera } from './arcball.ts';
+import { isMoveGesture, type ArcballCamera } from './arcball.ts';
 import { getPoint, setPoint, type ControlNet, type Point3 } from './controlNet.ts';
 
 const PICK_RADIUS_PX = 12;   // how close the mouse must be to a point to pick it
@@ -101,7 +101,7 @@ export class PointDragger {
   // ---------------------------------------------------------
 
   private down(e: PointerEvent) {
-    if (!this.enabled || e.button !== 0) return;
+    if (!this.enabled || isMoveGesture(e)) return;
     if (!this.claims(e)) {
       this.emptyPress = { x: e.clientX, y: e.clientY, moved: false }; // the camera rotates meanwhile
       return;

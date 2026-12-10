@@ -207,13 +207,13 @@ function boat(): ControlNet {
   ], 2);
 }
 
-// 11 · car (the final challenge), kept simple like a car drawn from basic shapes: a box for the body,
-// a trapezoid for the cabin on top, and two round wheels. The outline seen from the side (yz-plane)
+// 11 · car (the final challenge), kept simple like a car drawn from basic shapes: one body with a sloped
+// front and back and a flat roof, and two round wheels. The outline seen from the side (yz-plane)
 // is pushed across the car's width (along x), like the house. The outline is degree 2 with every
 // interior knot twice (C0), so it is made of pieces with sharp corners between them:
 //   a straight piece: its middle control point halfway between its ends
 //   a wheel: two quarter circles under the body, their corner points with weight √2/2 -> exactly round
-// the nose is at -y, the tail at +y. 11 pieces, 23 x 4 = 92 control points
+// the nose is at -y, the tail at +y. 9 pieces, 19 x 4 = 76 control points
 // wheelDepth 0 is the starting surface: the same Layout with flat wheels (on the sill line) and weight 1,
 // so the learner pulls down the wheel sections and finds the √2/2 weights
 export const CAR_WHEELS = { radius: 0.28, axle: 0.28, centres: [-0.7, 0.7] }; // the axle height = the sill
@@ -250,12 +250,10 @@ export function car(wheelDepth = 1): ControlNet {
     quarter(yc - R, bottom, yc - R, axle);
   };
 
-  line(-1.2, 0.55);   // front face
-  line(-0.45, 0.7);   // hood, sloping up
-  line(-0.2, 1.05);   // windscreen  } the cabin: a trapezoid on top of the body
-  line(0.55, 1.05);   // roof        }
-  line(1.2, 0.7);     // rear window and tail }
-  line(rear + R, axle);
+  line(-1.2, 0.6);    // front face
+  line(-0.3, 1.05);   // hood and windscreen in one slope
+  line(0.5, 1.05);    // roof
+  line(rear + R, axle); // rear slope, down to the rear wheel
   wheel(rear);
   line(front + R, axle); // the floor between the wheels
   wheel(front);

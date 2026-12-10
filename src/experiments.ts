@@ -1,13 +1,20 @@
-// Experiments E1 and E2 (plan §3.3): how reliable the Shape distance is, on the CPU reference (shapeDistance.ts)
+// Experiments E1–E4 (plan §3.3): how reliable the Shape distance is, on the CPU reference (shapeDistance.ts)
 //   E1: the Noise floor (the Target against itself on a grid shifted by half a cell) against the sample
 //       spacing h = 1 / (n - 1), nearest sample (point to point) vs nearest triangle (point to triangle).
 //       Expected: falls about like h for point to point and like h² for point to triangle.
 //   E2: one control point of the solution moved by a known δ. Expected: the distance grows steadily and
 //       smoothly with δ, so a small change of the surface gives a small change of the grade.
+//   E3: the same shape in another form (knot insertion, all weights × c). Expected: the Shape distance stays
+//       at 0 while the Parameter comparison differs or cannot compare.
+//   E4: wrong surfaces with the Target's Layout. Expected: the Shape distance and a normalised parameter
+//       distance rank them alike (Spearman's ρ, Kendall's τ).
 // pure functions; scripts/experiments.ts runs them and writes the tables and plots
-import { getPoint, setPoint, type ControlNet, type Point3 } from './controlNet.ts';
+import { getPoint, getWeight, setPoint, setWeight, type ControlNet, type Point3 } from './controlNet.ts';
+import { insertKnot, type Direction } from './knotInsertion.ts';
+import { compareParameterNets } from './parameterComparison.ts';
+import { randomStart } from './attempt.ts';
 import { shapeDistance } from './shapeDistance.ts';
-import { cloneNet } from './target.ts';
+import { cloneNet, type Task } from './target.ts';
 import { targetBounds } from './targetPreview.ts';
 
 export type Mode = 'point' | 'triangle';
@@ -108,4 +115,211 @@ export function smoothness(rows: MoveRow[]): Smoothness {
 // the smallest δ of the series whose grade drops below 3★, 2★, 1★ for a Tolerance τ (factors 1, 3, 10)
 export function starBoundaries(rows: MoveRow[], tolerance: number, factors = [1, 3, 10]): (number | undefined)[] {
   return factors.map((f) => rows.find((r) => r.rms > f * tolerance)?.delta);
+}
+
+// ---------------------------------------------------------
+// E3: the same shape in another form
+// ---------------------------------------------------------
+// Knot insertion adds control points without changing the surface; multiplying every weight by the same c
+// changes every weight without changing the surface (c cancels in the rational formula). The Shape distance
+// should stay at 0 (far below τ); the Parameter comparison cannot compare the first (another Layout) and
+// reports a difference for the second.
+
+export interface E3Variant {
+  label: string;
+  net: ControlNet;
+}
+
+// a parameter value inside the knot span with the most room, so repeated inserts land on new values
+function freeKnotValue(knots: number[]): number {
+  const distinct = [...new Set(knots)];
+  let best = 0.5, width = -1;
+  for (let i = 0; i + 1 < distinct.length; i++) {
+    const w = distinct[i + 1] - distinct[i];
+    if (w > width) { width = w; best = distinct[i] + w * 0.37; } // off-centre: not a "nice" value
+  }
+  return best;
+}
+
+// 1, 2 and 3 new knots (u, v, u), and one knot inserted up to the degree (full multiplicity)
+export function knotVariants(net: ControlNet): E3Variant[] {
+  const out: E3Variant[] = [];
+  let current = net;
+  const order: Direction[] = ['u', 'v', 'u'];
+  order.forEach((direction, i) => {
+    const knots = direction === 'u' ? current.knotsU : current.knotsV;
+    current = insertKnot(current, direction, freeKnotValue(knots));
+    out.push({ label: `${i + 1} knot${i ? 's' : ''} inserted`, net: current });
+  });
+  // full multiplicity in the direction of higher degree (a degree-1 direction would only get one knot)
+  const direction: Direction = net.p >= net.q ? 'u' : 'v';
+  const degree = direction === 'u' ? net.p : net.q;
+  const t = freeKnotValue(direction === 'u' ? net.knotsU : net.knotsV);
+  let full = net;
+  for (let k = 0; k < degree; k++) full = insertKnot(full, direction, t);
+  out.push({ label: `knot ${t.toFixed(3)} in ${direction}, ${degree} times`, net: full });
+  return out;
+}
+
+// every weight multiplied by c: the same surface
+export function scaledWeights(net: ControlNet, c: number): ControlNet {
+  const out = cloneNet(net);
+  for (let i = 0; i < out.points.length; i++) out.points[i] *= c; // (w·x, w·y, w·z, w) all times c
+  return out;
+}
+
+export interface E3Row {
+  variant: string;
+  rms: number;            // Shape distance (Best fit + nearest triangle), / diagonal
+  hausdorff: number;
+  parameter: string;      // what the Parameter comparison says: "not comparable" or its distance
+}
+
+export function e3Rows(target: ControlNet, variants: E3Variant[], res: number): E3Row[] {
+  return variants.map(({ label, net }) => {
+    const d = shapeDistance(target, net, { res, align: true });
+    const p = compareParameterNets(target, net);
+    return {
+      variant: label, rms: d.rms, hausdorff: d.hausdorff,
+      parameter: p.kind === 'comparable' ? p.distance.toPrecision(3) : 'not comparable',
+    };
+  });
+}
+
+// ---------------------------------------------------------
+// E4: do the Shape distance and the Parameter comparison rank wrong surfaces the same way?
+// ---------------------------------------------------------
+// Only where both are defined: the same Layout. The parameter distance is normalised so that points and
+// weights count on comparable scales: each control point's move divided by the Target's diagonal, each
+// weight as |ln(w / w_target)| (a factor 2 counts the same up or down); the RMS over all control points.
+
+export function parameterDistance(target: ControlNet, net: ControlNet, diagonal: number): number {
+  const count = target.countU * target.countV;
+  let sum = 0;
+  for (let k = 0; k < count; k++) {
+    const a = getPoint(target, k), b = getPoint(net, k);
+    sum += ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) / diagonal ** 2;
+    sum += Math.log(getWeight(net, k) / getWeight(target, k)) ** 2;
+  }
+  return Math.sqrt(sum / count);
+}
+
+// a seeded random number generator (mulberry32): the same surfaces on every run
+export function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let v = state;
+    v = Math.imul(v ^ (v >>> 15), v | 1);
+    v ^= v + Math.imul(v ^ (v >>> 7), v | 61);
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export type MistakeKind = 'local' | 'weights' | 'whole';
+
+export interface WrongSurface {
+  kind: MistakeKind;
+  net: ControlNet;
+}
+
+// count wrong surfaces of the Target, in three kinds (about a third each):
+//   local:   1–3 random control points moved in a random direction by up to 5 % of the diagonal
+//   weights: 1–4 random weights multiplied by a factor between 1/2 and 2
+//   whole:   the game's kind of start (attempt.ts randomStart): the designed start's deviation scaled
+//            per axis by 0.1–1.2, plus a scaling about the centre by 0.9–1.1 per axis
+export function wrongSurfaces(task: Task, count: number, seed: number, diagonal: number): WrongSurface[] {
+  const random = seededRandom(seed);
+  const between = (a: number, b: number) => a + (b - a) * random();
+  const pick = (n: number) => Math.floor(random() * n);
+  const points = task.target.countU * task.target.countV;
+  const out: WrongSurface[] = [];
+  for (let i = 0; i < count; i++) {
+    const kind: MistakeKind = (['local', 'weights', 'whole'] as const)[i % 3];
+    let net: ControlNet;
+    if (kind === 'local') {
+      net = cloneNet(task.target);
+      for (let m = 1 + pick(3); m > 0; m--) {
+        const k = pick(points);
+        const dir = [between(-1, 1), between(-1, 1), between(-1, 1)];
+        const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+        const step = between(0.002, 0.05) * diagonal / len;
+        const p = getPoint(net, k);
+        setPoint(net, k, [p[0] + step * dir[0], p[1] + step * dir[1], p[2] + step * dir[2]] as Point3);
+      }
+    } else if (kind === 'weights') {
+      net = cloneNet(task.target);
+      for (let m = 1 + pick(4); m > 0; m--) {
+        const k = pick(points);
+        setWeight(net, k, getWeight(net, k) * Math.exp(between(-Math.LN2, Math.LN2)));
+      }
+    } else {
+      const axes = () => [between(0.1, 1.2), between(0.1, 1.2), between(0.1, 1.2)] as [number, number, number];
+      const scales = () => [between(0.9, 1.1), between(0.9, 1.1), between(0.9, 1.1)] as [number, number, number];
+      net = randomStart(task, axes(), scales());
+    }
+    out.push({ kind, net });
+  }
+  return out;
+}
+
+export interface E4Row {
+  kind: MistakeKind;
+  parameter: number; // normalised parameter distance
+  rms: number;       // Shape distance, not lined up, / diagonal
+  rmsAligned: number; // Shape distance, lined up (the app's grader), / diagonal
+}
+
+export function e4Rows(task: Task, count: number, seed: number, res: number): E4Row[] {
+  const diagonal = shapeDistance(task.target, task.target, { res }).diagonal;
+  return wrongSurfaces(task, count, seed, diagonal).map(({ kind, net }) => ({
+    kind,
+    parameter: parameterDistance(task.target, net, diagonal),
+    rms: shapeDistance(task.target, net, { res }).rms,
+    rmsAligned: shapeDistance(task.target, net, { res, align: true }).rms,
+  }));
+}
+
+// ranks 1 … n, ties get the mean of their ranks
+export function ranks(values: number[]): number[] {
+  const order = values.map((v, i) => [v, i] as const).sort((a, b) => a[0] - b[0]);
+  const out = new Array<number>(values.length);
+  for (let i = 0; i < order.length;) {
+    let j = i;
+    while (j + 1 < order.length && order[j + 1][0] === order[i][0]) j++;
+    for (let k = i; k <= j; k++) out[order[k][1]] = (i + j) / 2 + 1;
+    i = j + 1;
+  }
+  return out;
+}
+
+// Spearman's rank correlation: the Pearson correlation of the ranks (1 = the same order)
+export function spearman(xs: number[], ys: number[]): number {
+  const rx = ranks(xs), ry = ranks(ys);
+  const n = xs.length;
+  const mx = rx.reduce((s, v) => s + v, 0) / n, my = ry.reduce((s, v) => s + v, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) {
+    sxy += (rx[i] - mx) * (ry[i] - my);
+    sxx += (rx[i] - mx) ** 2;
+    syy += (ry[i] - my) ** 2;
+  }
+  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
+}
+
+// Kendall's τ-b: (concordant − discordant pairs), corrected for ties (1 = every pair in the same order)
+export function kendall(xs: number[], ys: number[]): number {
+  let concordant = 0, discordant = 0, tiesX = 0, tiesY = 0;
+  for (let i = 0; i < xs.length; i++) {
+    for (let j = i + 1; j < xs.length; j++) {
+      const dx = Math.sign(xs[i] - xs[j]), dy = Math.sign(ys[i] - ys[j]);
+      if (dx === 0 && dy === 0) continue;
+      if (dx === 0) tiesX++;
+      else if (dy === 0) tiesY++;
+      else if (dx === dy) concordant++;
+      else discordant++;
+    }
+  }
+  const denom = Math.sqrt((concordant + discordant + tiesX) * (concordant + discordant + tiesY));
+  return denom > 0 ? (concordant - discordant) / denom : 0;
 }

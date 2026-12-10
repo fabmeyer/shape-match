@@ -44,6 +44,7 @@ npm run typecheck
 npm test           # vitest in Node: NURBS, sample positions, shapes, Tasks, Shape distance
 npm run test:gpu   # vitest in headless Chromium with WebGPU: GPU passes against the CPU reference
 node scripts/experiments.ts   # experiments E1 and E2 -> docs/experiments/, write-up in docs/EXPERIMENTS.md
+node scripts/experiments-e3e4.ts   # experiments E3 and E4 (about 25 minutes; E4_COUNT=3 for a quick trial)
 ```
 
 ### Online accounts and Azure
@@ -126,7 +127,7 @@ are imported with `?raw`.
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
 | `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |
 | `src/gpuTimer.ts` | GPU time of a pass with timestamp queries, for the Performance panel |
-| `src/experiments.ts` | Experiments E1 and E2 (Noise floor, moved control point); run by `scripts/experiments.ts` |
+| `src/experiments.ts` | Experiments E1–E4 (Noise floor, moved control point, same shape in another form, ranking); run by `scripts/experiments.ts` (E1, E2) and `scripts/experiments-e3e4.ts` (E3, E4) |
 | `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
 | `src/attempt.ts` | Seeded starting surfaces and rejection of starts that already pass |
 | `src/debugLog.ts` | Event log and debug report |

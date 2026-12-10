@@ -7,7 +7,7 @@ Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSA
 The sections below preserve the original project plan and may not reflect the current implementation.
 The following changes are agreed and implemented.
 
-- **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Title screen. Teach camera
+- **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Board. Teach camera
   rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
   influence, weights, knots and degree in plain language. Illustrate weight changes separately without
   changing the learner's Level 1 surface. Advance on learner actions, allow Back and Skip, preserve

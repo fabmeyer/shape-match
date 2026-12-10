@@ -59,7 +59,7 @@ export class Game {
       if (this.host.shouldOfferTutorial()) this.playTutorial();
       else this.showBoard();
     });
-    document.getElementById('titleTutorial')!.addEventListener('click', () => this.playTutorial());
+    document.getElementById('boardTutorial')!.addEventListener('click', () => this.playTutorial());
     document.getElementById('toBoard')!.addEventListener('click', () => this.showBoard());
     document.getElementById('orderBack')!.addEventListener('click', () => this.showBoard());
   }

@@ -656,13 +656,14 @@
     <h1 class="party-title">Shape<br>Match!</h1>
     <p class="party-sub">Customers order objects. You bend the surface until it matches.</p>
     <button id="titlePlay" class="party-button yellow big">Play</button>
-    <button id="titleTutorial" class="party-button purple small">Replay tutorial</button>
   </section>
 
   <section id="boardScreen" class="screen" hidden>
     <h1 class="party-title" style="font-size: clamp(40px, 6vw, 64px)">The Board</h1>
     <p class="party-sub">Pick a space. Pass a Level to unlock the next one.</p>
     <ol id="boardPath" class="board-path"></ol>
+    <!-- the guided Level 1 again, any time (game.ts playTutorial); Play starts it by itself on the first visit -->
+    <button id="boardTutorial" class="party-button purple small" type="button">Tutorial</button>
   </section>
 
   <section id="orderScreen" class="screen" hidden>

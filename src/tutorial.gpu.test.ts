@@ -11,8 +11,8 @@ import './accounts.css';
 function fixture() {
   const root = document.createElement('div');
   root.innerHTML = `
-    <section id="titleScreen"><button id="titlePlay"></button><button id="titleTutorial"></button></section>
-    <section id="boardScreen"><ol id="boardPath"></ol></section>
+    <section id="titleScreen"><button id="titlePlay"></button></section>
+    <section id="boardScreen"><ol id="boardPath"></ol><button id="boardTutorial"></button></section>
     <section id="orderScreen"><h2 id="orderTitle"></h2><p id="orderText"></p><p id="orderBest"></p><p id="orderStatus" hidden></p>
       <button id="orderStart"></button><button id="orderBack"></button></section>
     <section id="resultScreen"></section><button id="toBoard"></button>
@@ -183,8 +183,7 @@ describe('tutorial and game flow', () => {
     game.showTitle();
     click('titlePlay');
     expect(document.getElementById('boardScreen')!.hidden).toBe(false);
-    game.showTitle();
-    click('titleTutorial');
+    click('boardTutorial');
     expect(loads).toBe(2);
     expect(surface).toBe(0);
     expect(document.getElementById('tutorial')!.hidden).toBe(false);

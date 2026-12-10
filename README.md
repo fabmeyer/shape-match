@@ -16,7 +16,7 @@ development, `?task=house` opens a Level directly on the Workbench, past the loc
 cached account data this browser keeps for the game (the login stays), then removes itself from the address.
 
 On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
-edits or replayed from the Title screen; completion or skipping is remembered in the browser.
+edits or replayed from the Board (Tutorial button); completion or skipping is remembered in the browser.
 On the Workbench, **Show → Tessellation** shows the triangles used to draw both
 surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
 Best fit; **Target preview** shows the Target in a corner and follows the camera. The **Hint**

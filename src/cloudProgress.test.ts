@@ -14,7 +14,7 @@ function memory() {
 }
 
 function profile(generation = 'a'): PlayerProfile {
-  return { nickname: 'Player', generation, progress: { best: {}, hintUsed: {} }, tutorialSeen: false };
+  return { nickname: 'Player', generation, progress: { best: {}, hintUsed: {} }, tutorialSeen: false, tutorialDone: false };
 }
 
 describe('account-isolated cloud saves', () => {
@@ -56,12 +56,12 @@ describe('account-isolated cloud saves', () => {
     cloud.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ best: { first: { stars: 1, match: 80 } }, hintUsed: {} }));
     const first = structuredClone(remote);
     cloud.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({ best: { first: { stars: 3, match: 100 } }, hintUsed: {} }));
-    cloud.setItem(TUTORIAL_STORAGE_KEY, 'seen');
+    cloud.setItem(TUTORIAL_STORAGE_KEY, 'done');
     resolve(first);
     await cloud.flush();
     expect(calls).toBe(2);
     expect(remote.progress.best.first.stars).toBe(3);
-    expect(remote.tutorialSeen).toBe(true);
+    expect(remote.tutorialDone).toBe(true);
     expect(cloud.pending).toBe(false);
   });
 
@@ -74,19 +74,19 @@ describe('account-isolated cloud saves', () => {
     const cloud = new CloudProgress(profile('new'), ['first'], storage, 'account-a',
       () => new Promise<PlayerProfile>((done) => { resolve = done; }), () => {});
     expect(JSON.parse(cloud.getItem(PROGRESS_STORAGE_KEY)!).best).toEqual({});
-    cloud.setItem(TUTORIAL_STORAGE_KEY, 'seen');
+    cloud.setItem(TUTORIAL_STORAGE_KEY, 'done');
     cloud.clear();
-    resolve({ ...profile('new'), tutorialSeen: true });
+    resolve({ ...profile('new'), tutorialDone: true });
     await cloud.flush();
     expect(storage.getItem('account-a')).toBeNull();
-    expect(() => cloud.setItem(TUTORIAL_STORAGE_KEY, 'seen')).toThrow('ended');
+    expect(() => cloud.setItem(TUTORIAL_STORAGE_KEY, 'done')).toThrow('ended');
   });
 
   it('reports unavailable local persistence instead of claiming pending saves are durable', async () => {
     const messages: string[] = [];
     const cloud = new CloudProgress(profile(), ['first'], null, 'account-a',
       async () => { throw new Error('Offline'); }, (message) => messages.push(message));
-    cloud.setItem(TUTORIAL_STORAGE_KEY, 'seen');
+    cloud.setItem(TUTORIAL_STORAGE_KEY, 'done');
     await cloud.flush();
     expect(messages.at(-1)).toContain('only in this tab');
   });

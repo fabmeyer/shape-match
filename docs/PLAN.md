@@ -7,12 +7,14 @@ Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSA
 The sections below preserve the original project plan and may not reflect the current implementation.
 The following changes are agreed and implemented.
 
-- **Tutorial (implemented):** guide Level 1 on first visit, with a replay option on the Board. Teach camera
-  rotation, point selection and movement, Match and Hand-in, and explain NURBS control points, local
-  influence, weights, knots and degree in plain language. Illustrate weight changes separately without
-  changing the learner's Level 1 surface. Advance on learner actions, allow Back and Skip, preserve
-  edits when skipped, and remember completion or skipping locally. Offer it to existing players too,
-  without deleting progress.
+- **Tutorial (implemented, revised in #59):** a guided Level 1 of 16 steps that alternates large,
+  centred lessons with hands-on steps. Lessons cover S(u, v) as a weighted average, basis functions and
+  the partition of unity (an interactive plot), weights, degree and knots, knot insertion and creases
+  (an interactive curve demo) and how the shape is measured. Hands-on steps teach the camera, point
+  selection and movement, the uv point in Explore, local support, the Match, Explain and Hand-in.
+  A new player must finish it: there is no Skip, and the Board stays locked until a Hand-in of Level 1
+  passes. Players who already have a Best with at least one Star may skip it, and anyone can replay it
+  from the Board without losing progress. Completion is stored locally and synced in the Game profile.
 - **Workbench (implemented):** keep the Task, Match, Hand in, editing and view controls prominent; group advanced
   math and Developer tools in collapsible sections. Keep the selected point's weight visible and
   editable where the Level permits it. Target desktop Chrome and Edge with WebGPU and mouse input.

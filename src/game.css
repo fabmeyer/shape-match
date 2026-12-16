@@ -214,3 +214,20 @@
 @media (max-width: 700px) {
   .tutorial { max-height: 40vh; }
 }
+.tutorial-formula { font-family: 'STIX Two Math', 'Cambria Math', serif; font-size: 17px; text-align: center; color: #f2c46e; }
+.tutorial-readout { color: #9aa0aa; font-size: 13px; text-align: center; }
+.tutorial-note { color: #f2c46e; }
+.tutorial canvas.partition { width: 100%; height: 150px; display: block; touch-action: none; cursor: ew-resize; }
+/* a lesson: large, in the middle, in front of a backdrop that keeps the Workbench out of reach */
+.tutorial-backdrop { position: fixed; inset: 0; z-index: 9; background: #0009; }
+.tutorial.lesson {
+  top: 50%; left: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%);
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 28px 32px;
+  border-width: 2px; font-size: 17px;
+}
+.tutorial.lesson h2 { font-size: 28px; margin: 6px 0 12px; }
+.tutorial.lesson p { line-height: 1.55; }
+.tutorial.lesson svg { width: min(360px, 100%); }
+.tutorial.lesson .tutorial-buttons { justify-content: flex-end; }
+.tutorial.lesson .tutorial-buttons button { font-size: 16px; padding: 8px 18px; }
+.tutorial.lesson #tutorialNext { background: #3b6fd6; border-color: #3b6fd6; color: #fff; }

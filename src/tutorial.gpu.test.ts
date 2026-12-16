@@ -16,9 +16,11 @@ function fixture() {
     <section id="orderScreen"><h2 id="orderTitle"></h2><p id="orderText"></p><p id="orderBest"></p><p id="orderStatus" hidden></p>
       <button id="orderStart"></button><button id="orderBack"></button></section>
     <section id="resultScreen"></section><button id="toBoard"></button>
+    <div id="tutorialBackdrop" hidden></div>
     <section id="tutorial" hidden><p id="tutorialProgress"></p><h2 id="tutorialTitle"></h2><p id="tutorialText"></p>
       <div id="tutorialWeight" hidden><svg><path id="tutorialCurve"></path></svg><button id="tutorialWeightButton"></button></div>
       <button id="tutorialBack"></button><button id="tutorialNext"></button><button id="tutorialSkip"></button>
+      <p id="tutorialNote" hidden></p>
     </section>`;
   document.body.append(root);
   return root;
@@ -31,6 +33,9 @@ function storage(initial: Record<string, string> = {}): ProgressStorage {
     setItem: (key, value) => { data.set(key, value); },
   };
 }
+
+// a player who has finished the tutorial
+const NO_TUTORIAL = { finished: true, start() {}, pause() {}, resume() {}, stop() {}, handedIn() {}, boardLocked() {} };
 
 const click = (id: string) => (document.getElementById(id) as HTMLButtonElement).click();
 
@@ -75,6 +80,12 @@ describe('tutorial and game flow', () => {
         ).toBe(false);
         expect(account.top).toBeGreaterThanOrEqual(0);
       }
+      // a lesson is large and in the middle of the screen
+      tutorial.classList.add('lesson');
+      await page.viewport(1280, 720);
+      const lesson = tutorial.getBoundingClientRect();
+      expect(lesson.left + lesson.width / 2).toBeCloseTo(640);
+      expect(lesson.width).toBeGreaterThan(600);
     } finally {
       await page.viewport(originalWidth, originalHeight);
     }
@@ -91,7 +102,7 @@ describe('tutorial and game flow', () => {
       prepareAttempt: (task) => prepareAttempt(task, ++seed, async () => ({
         noise: { rms: 0, hausdorff: 0 }, start: { rms: 0.1, hausdorff: 0.1 },
       })),
-      showBest: () => {}, shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+      showBest: () => {}, tutorial: NO_TUTORIAL,
     }, storage({ 'shape-match/progress/v1': JSON.stringify({ best: { leaf: { stars: 1, match: 50 } } }) }));
     for (let attempt = 0; attempt < 2; attempt++) {
       game.showBoard();
@@ -119,7 +130,7 @@ describe('tutorial and game flow', () => {
     const loadTask = vi.fn();
     const game = new Game(tasks, {
       loadTask, prepareAttempt: prepare, showBest: () => {},
-      shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+      tutorial: NO_TUTORIAL,
     }, storage());
     game.play(shape);
     await vi.waitFor(() => expect(document.getElementById('orderStatus')!.textContent).toContain('No valid start'));
@@ -146,7 +157,7 @@ describe('tutorial and game flow', () => {
     const loadTask = vi.fn();
     const game = new Game(tasks, {
       loadTask, prepareAttempt: () => new Promise((resolve) => { finish = resolve; }), showBest: () => {},
-      shouldOfferTutorial: () => false, startTutorial: () => {}, dismissTutorial: () => {},
+      tutorial: NO_TUTORIAL,
     }, storage());
     game.play(shape);
     click('orderBack');
@@ -156,68 +167,88 @@ describe('tutorial and game flow', () => {
     expect(document.getElementById('boardScreen')!.hidden).toBe(false);
   });
 
-  it('offers the tutorial to existing players, preserves edits on skip, and replays without deleting progress', () => {
-    const root = fixture();
-    root.dataset.tutorialTest = '';
-    const original = JSON.stringify({ best: { level1: { stars: 2, match: 90 } }, hintUsed: {} });
-    const store = storage({ 'shape-match/progress/v1': original });
-    const tutorial = new Tutorial(store, () => { throw new Error('storage failed'); });
-    let surface = 0;
-    let loads = 0;
-    const game = new Game(allTasks(), {
-      loadTask: () => { surface = 0; loads++; },
-      prepareAttempt: async (task) => task,
-      showBest: () => {},
-      shouldOfferTutorial: () => tutorial.shouldOffer(),
-      startTutorial: () => tutorial.start(),
-      dismissTutorial: () => tutorial.dismiss(),
-    }, store);
-    game.showTitle();
-    click('titlePlay');
-    expect(document.getElementById('tutorial')!.hidden).toBe(false);
-    surface = 7;
-    click('tutorialSkip');
-    expect(surface).toBe(7);
-    expect(store.getItem('shape-match/tutorial/v1')).toBe('seen');
-    expect(store.getItem('shape-match/progress/v1')).toBe(original);
-    game.showTitle();
-    click('titlePlay');
-    expect(document.getElementById('boardScreen')!.hidden).toBe(false);
-    click('boardTutorial');
-    expect(loads).toBe(2);
-    expect(surface).toBe(0);
-    expect(document.getElementById('tutorial')!.hidden).toBe(false);
-    expect(store.getItem('shape-match/progress/v1')).toBe(original);
-  });
-
-  it('records tutorial completion only after a guided Hand-in and retains normal game progress', () => {
-    const root = fixture();
-    root.dataset.tutorialTest = '';
-    const store = storage();
+  function tutorialGame(store: ProgressStorage, onLoad = () => {}) {
     const tutorial = new Tutorial(store, () => { throw new Error('storage failed'); });
     const tasks = allTasks();
     const game = new Game(tasks, {
-      loadTask: () => {},
-      prepareAttempt: async (task) => task,
-      showBest: () => {},
-      shouldOfferTutorial: () => tutorial.shouldOffer(),
-      startTutorial: () => tutorial.start(),
-      dismissTutorial: () => tutorial.dismiss(),
+      loadTask: onLoad, prepareAttempt: async (task) => task, showBest: () => {}, tutorial,
     }, store);
+    return { tutorial, game, tasks };
+  }
+  const shown = (id: string) => !document.getElementById(id)!.hidden;
+  const resultButton = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('#resultScreen button')]
+    .find((b) => b.textContent === text)!;
+
+  it('offers the tutorial to existing players, who may skip it, and replays without deleting progress', () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    // finished the v1 tutorial and solved Level 1: the v2 one is offered once more
+    const original = JSON.stringify({ best: { level1: { stars: 2, match: 90 } }, hintUsed: {} });
+    const store = storage({ 'shape-match/progress/v1': original, 'shape-match/tutorial/v1': 'seen' });
+    let surface = 0;
+    let loads = 0;
+    const { game } = tutorialGame(store, () => { surface = 0; loads++; });
+    game.showTitle();
     click('titlePlay');
+    expect(shown('tutorial')).toBe(true);
+    expect(shown('tutorialSkip')).toBe(true);
+    surface = 7;
+    click('tutorialSkip');
+    expect(surface).toBe(7);
+    expect(store.getItem('shape-match/tutorial/v2')).toBe('done');
+    expect(store.getItem('shape-match/progress/v1')).toBe(original);
+    game.showTitle();
+    click('titlePlay');
+    expect(shown('boardScreen')).toBe(true);
+    click('boardTutorial');
+    expect(loads).toBe(2);
+    expect(surface).toBe(0);
+    expect(shown('tutorial')).toBe(true);
+    expect(shown('tutorialSkip')).toBe(true);
+    expect(store.getItem('shape-match/progress/v1')).toBe(original);
+    // leaving a replay for the Board ends it
+    game.showBoard();
+    expect(shown('boardScreen')).toBe(true);
+    expect(shown('tutorial')).toBe(false);
+  });
+
+  it('makes a new player finish it: no Skip, the Board stays locked until a Hand-in of Level 1 Passed', () => {
+    const root = fixture();
+    root.dataset.tutorialTest = '';
+    const store = storage();
+    const { tutorial, game, tasks } = tutorialGame(store);
+    game.showTitle();
+    click('titlePlay');
+    expect(shown('tutorial')).toBe(true);
+    expect(shown('tutorialSkip')).toBe(false);
+    expect(shown('tutorialBackdrop')).toBe(true); // the first step is a lesson
     click('tutorialNext');
+    expect(shown('tutorialBackdrop')).toBe(false); // a hands-on step: the Workbench is free
     tutorial.action('rotate');
-    tutorial.action('select');
-    tutorial.action('move');
-    tutorial.action('select-several');
-    for (let i = 0; i < 4; i++) click('tutorialNext');
-    expect(document.getElementById('tutorialTitle')!.textContent).toBe('Hand in');
-    expect(store.getItem('shape-match/tutorial/v1')).toBeNull();
-    tutorial.action('hand-in');
-    game.handIn(tasks[0], { rms: 0, hausdorff: 0, stars: 3, passed: true, match: 100 });
-    expect(store.getItem('shape-match/tutorial/v1')).toBe('seen');
-    expect(store.getItem('shape-match/progress/v1')).toContain('"stars":3');
-    expect(document.getElementById('resultScreen')!.hidden).toBe(false);
+
+    // the Board is asked for: back to the Workbench, at the same step, with a note
+    game.showBoard();
+    expect(shown('boardScreen')).toBe(false);
+    expect(shown('tutorial')).toBe(true);
+    expect(document.getElementById('tutorialTitle')!.textContent).toBe('Select a control point');
+    expect(document.getElementById('tutorialNote')!.textContent).toContain('Finish the tutorial first');
+
+    // a Hand-in that did not pass: the Result's Board button also leads back to the tutorial
+    game.handIn(tasks[0], { rms: 0.1, hausdorff: 0.2, stars: 0, passed: false, match: 10 });
+    expect(shown('resultScreen')).toBe(true);
+    expect(shown('tutorial')).toBe(false);
+    resultButton('Board').click();
+    expect(shown('boardScreen')).toBe(false);
+    expect(shown('tutorial')).toBe(true);
+    expect(store.getItem('shape-match/tutorial/v2')).toBeNull();
+
+    // a Pass finishes it, and the Board opens
+    game.handIn(tasks[0], { rms: 0, hausdorff: 0, stars: 1, passed: true, match: 60 });
+    expect(store.getItem('shape-match/tutorial/v2')).toBe('done');
+    expect(store.getItem('shape-match/progress/v1')).toContain('"stars":1');
+    game.showBoard();
+    expect(shown('boardScreen')).toBe(true);
+    expect(shown('tutorial')).toBe(false);
     game.showTitle();
   });
 });

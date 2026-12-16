@@ -19,11 +19,20 @@ export interface GameHost {
   loadTask(task: Task): void;                  // puts the Task on the Workbench
   showBest(best: LevelBest | undefined): void; // the Best of the current Level in the Task panel
   onWorkbench?(): void;                        // the Workbench is in front again (ends the Hand-in animation)
-  shouldOfferTutorial(): boolean;
-  startTutorial(): void;
-  dismissTutorial(): void;
+  tutorial: GameTutorial;
   prepareAttempt(task: Task, seed?: number): Promise<Task>;
   start3DConfetti?(root: HTMLElement): () => void;
+}
+
+// the Tutorial as the game sees it (tutorial.ts implements it)
+export interface GameTutorial {
+  readonly finished: boolean;     // passed once, or skipped by a player who had solved a Level
+  start(required: boolean): void; // required: a new player, who cannot skip it
+  pause(): void;                  // a screen is in front; the tutorial waits at its step
+  resume(): void;
+  stop(): void;                   // another Level was opened
+  handedIn(passed: boolean): void;
+  boardLocked(): void;            // the Board was asked for before the tutorial was finished
 }
 
 type ScreenName = 'title' | 'board' | 'order' | 'result';
@@ -42,6 +51,7 @@ export class Game {
   private stopResult?: () => void;
   private screens: Record<ScreenName, HTMLElement>;
   private attemptRequest = 0;
+  private tutorialRunning = false; // the tutorial's Level is (or was last) on the Workbench with the tutorial
 
   constructor(tasks: Task[], host: GameHost, storage: ProgressStorage | null) {
     this.tasks = tasks;
@@ -56,7 +66,7 @@ export class Game {
       result: document.getElementById('resultScreen')!,
     };
     document.getElementById('titlePlay')!.addEventListener('click', () => {
-      if (this.host.shouldOfferTutorial()) this.playTutorial();
+      if (!this.host.tutorial.finished) this.playTutorial();
       else this.showBoard();
     });
     document.getElementById('boardTutorial')!.addEventListener('click', () => this.playTutorial());
@@ -70,14 +80,27 @@ export class Game {
     this.stopResult?.();
     this.stopResult = undefined;
     for (const [key, el] of Object.entries(this.screens)) el.hidden = key !== name;
-    if (name !== null) this.host.dismissTutorial();
+    if (name !== null) this.host.tutorial.pause();
+    else if (this.tutorialRunning) this.host.tutorial.resume();
     if (name !== 'result') this.host.onWorkbench?.(); // leaving the Result: the surfaces go back to their places
     debugLog.log('screen', { name: name ?? 'workbench' });
   }
 
   private playTutorial(): void {
+    this.tutorialRunning = true;
     this.play(this.tasks[0]);
-    this.host.startTutorial();
+    this.host.tutorial.start(this.tutorialRequired());
+  }
+
+  // a new player: the tutorial is not finished and no Level is solved yet
+  tutorialRequired(): boolean {
+    return !this.host.tutorial.finished && !Object.values(this.progress.best).some((best) => best.stars > 0);
+  }
+
+  private stopTutorial(): void {
+    if (!this.tutorialRunning) return;
+    this.tutorialRunning = false;
+    this.host.tutorial.stop();
   }
 
   showTitle(): void {
@@ -89,7 +112,18 @@ export class Game {
     if (!this.screens.board.hidden) this.showBoard();
   }
 
+  // the Board stays locked until a new player has finished the tutorial: back to it instead
   showBoard(): void {
+    if (this.tutorialRequired()) {
+      if (!this.tutorialRunning) {
+        this.playTutorial();
+        return;
+      }
+      this.show(null);
+      this.host.tutorial.boardLocked();
+      return;
+    }
+    this.stopTutorial();
     const path = document.getElementById('boardPath')!;
     path.replaceChildren(...this.tasks.map((task, k) => {
       const unlocked = isUnlocked(this.progress, this.order, task.id);
@@ -162,6 +196,7 @@ export class Game {
   }
 
   private openWorkbench(task: Task): void {
+    if (task.id !== this.tasks[0].id) this.stopTutorial();
     this.host.loadTask(task);
     this.host.showBest(this.progress.best[task.id]);
     this.show(null);
@@ -174,6 +209,10 @@ export class Game {
     this.progress = progress;
     saveProgress(this.storage, progress);
     this.host.showBest(result.best);
+    if (this.tutorialRunning && task.id === this.tasks[0].id) {
+      this.host.tutorial.handedIn(grade.passed);
+      if (grade.passed) this.tutorialRunning = false;
+    }
 
     const nextId = nextLevel(this.order, task.id);
     const next = nextId ? this.tasks.find((t) => t.id === nextId) : undefined;

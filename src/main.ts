@@ -1057,6 +1057,7 @@ function syncKnotValue() {
 // (u, v) moved in the parameter space or partition view
 function uvChanged() {
   updateMath();
+  tutorial.action('uv');
   syncKnotValue();
 }
 
@@ -1207,7 +1208,7 @@ const tutorial = new Tutorial(storage, () => {
   notice.textContent = 'Tutorial progress could not be saved in this browser.';
   notice.hidden = false;
   debugLog.log('error', { in: 'tutorial', message: 'Tutorial progress storage is unavailable' });
-});
+}, (step) => { if (step.tab) panelTabs.show(step.tab); }); // each step opens the tab it talks about
 camera.onRotate = () => tutorial.action('rotate');
 const game = new Game(tasks, {
   loadTask,
@@ -1219,16 +1220,22 @@ const game = new Game(tasks, {
   },
   showBest: (best) => taskPanel.setBest(best),
   onWorkbench: endMatchShow,
-  shouldOfferTutorial: () => tutorial.shouldOffer(),
-  startTutorial: () => {
-    if (!showPoints) {
-      pointsSwitch.checked = true;
-      pointsSwitch.dispatchEvent(new Event('change'));
-    }
-    panelTabs.show('task'); // the tutorial talks about the Match and Hand in
-    tutorial.start();
+  tutorial: {
+    get finished() { return tutorial.finished; },
+    start: (required) => {
+      if (!showPoints) {
+        pointsSwitch.checked = true;
+        pointsSwitch.dispatchEvent(new Event('change'));
+      }
+      panelTabs.show('task');
+      tutorial.start(required);
+    },
+    pause: () => tutorial.pause(),
+    resume: () => tutorial.resume(),
+    stop: () => tutorial.stop(),
+    handedIn: (passed) => tutorial.handedIn(passed),
+    boardLocked: () => tutorial.boardLocked(),
   },
-  dismissTutorial: () => tutorial.dismiss(),
   start3DConfetti: (root) => start3DConfetti(root, device, format),
 }, storage);
 accountSession?.subscribe(() => {
@@ -1369,6 +1376,7 @@ document.getElementById('explain')!.addEventListener('click', () => {
   explainVisible = true;
   explainBox.hidden = false;
   debugLog.log('explain', {});
+  tutorial.action('explain');
   if (!showPoints) {
     pointsSwitch.checked = true;
     pointsSwitch.dispatchEvent(new Event('change'));

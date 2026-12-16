@@ -18,7 +18,7 @@ class MemoryStore implements PlayerStore {
 }
 
 function update(profile: PlayerProfile, best: ProgressUpdate['progress']['best']): ProgressUpdate {
-  return { generation: profile.generation, progress: { best, hintUsed: {} }, tutorialSeen: false };
+  return { generation: profile.generation, progress: { best, hintUsed: {} }, tutorialSeen: false, tutorialDone: false };
 }
 
 describe('account API domain', () => {
@@ -75,7 +75,7 @@ describe('account API domain', () => {
   });
 
   it('rejects malformed, unknown and non-finite result fields', () => {
-    const base = { generation: 'generation', progress: { best: {}, hintUsed: {} }, tutorialSeen: false };
+    const base = { generation: 'generation', progress: { best: {}, hintUsed: {} }, tutorialSeen: false, tutorialDone: false };
     for (const best of [
       { first: { stars: 4, match: 100 } }, { first: { stars: 2.5, match: 100 } },
       { first: { stars: 3, match: Infinity } }, { first: { stars: 3, match: -1 } },
@@ -83,5 +83,12 @@ describe('account API domain', () => {
     ]) {
       expect(() => parseUpdate({ ...base, progress: { best, hintUsed: {} } }, ['first'])).toThrow();
     }
+  });
+
+  it('reads profiles from before the v2 tutorial as not done, and rejects a malformed tutorial state', () => {
+    const old = { generation: 'generation', progress: { best: {}, hintUsed: {} }, tutorialSeen: true };
+    expect(parseUpdate(old, ['first']).tutorialDone).toBe(false);
+    expect(parseUpdate({ ...old, tutorialDone: true }, ['first']).tutorialDone).toBe(true);
+    expect(() => parseUpdate({ ...old, tutorialDone: 'yes' }, ['first'])).toThrow();
   });
 });

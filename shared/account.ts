@@ -4,13 +4,15 @@ export interface PlayerProfile {
   nickname: string;
   generation: string;
   progress: Progress;
-  tutorialSeen: boolean;
+  tutorialSeen: boolean; // the first, skippable tutorial (v1)
+  tutorialDone: boolean; // the mandatory tutorial (v2): passed, or skipped by a player who had solved a Level
 }
 
 export interface ProgressUpdate {
   generation: string;
   progress: Progress;
   tutorialSeen: boolean;
+  tutorialDone: boolean;
 }
 
 export interface LeaderboardEntry {
@@ -40,6 +42,8 @@ export function parseUpdate(value: unknown, levels: string[]): ProgressUpdate {
     throw new InputError('Missing or invalid account generation.');
   }
   if (typeof data.tutorialSeen !== 'boolean') throw new InputError('Invalid tutorial state.');
+  // profiles saved before the v2 tutorial have no tutorialDone
+  if (data.tutorialDone !== undefined && typeof data.tutorialDone !== 'boolean') throw new InputError('Invalid tutorial state.');
   const raw = object(data.progress);
   const progress = emptyProgress();
   for (const [id, value] of Object.entries(object(raw.best))) {
@@ -57,7 +61,7 @@ export function parseUpdate(value: unknown, levels: string[]): ProgressUpdate {
     if (!levels.includes(id) || typeof used !== 'boolean') throw new InputError('Invalid Hint state.');
     if (used) progress.hintUsed[id] = true;
   }
-  return { generation: data.generation, progress, tutorialSeen: data.tutorialSeen };
+  return { generation: data.generation, progress, tutorialSeen: data.tutorialSeen, tutorialDone: data.tutorialDone === true };
 }
 
 export function parseProfile(value: unknown, levels: string[]): PlayerProfile {
@@ -84,6 +88,7 @@ export function mergeProfile(profile: PlayerProfile, update: ProgressUpdate, lev
     ...profile,
     progress: { ...progress, hintUsed: { ...progress.hintUsed, ...update.progress.hintUsed } },
     tutorialSeen: profile.tutorialSeen || update.tutorialSeen,
+    tutorialDone: profile.tutorialDone || update.tutorialDone,
   };
 }
 

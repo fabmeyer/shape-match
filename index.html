@@ -748,10 +748,30 @@
 
   <section id="resultScreen" class="screen result-screen" hidden aria-live="polite"></section>
 
+  <!-- the tutorial (tutorial.ts): lessons are large and modal over this backdrop, hands-on steps sit beside the 3D view -->
+  <div id="tutorialBackdrop" class="tutorial-backdrop" hidden></div>
   <section id="tutorial" class="tutorial" aria-labelledby="tutorialTitle" aria-live="polite" hidden>
     <p id="tutorialProgress" class="tutorial-progress"></p>
     <h2 id="tutorialTitle"></h2>
     <p id="tutorialText"></p>
+    <p id="tutorialFormula" class="tutorial-formula" hidden></p>
+    <div id="tutorialBasis" hidden>
+      <canvas id="tutorialBasisPlot" class="partition"></canvas>
+      <p id="tutorialBasisSum" class="tutorial-readout"></p>
+    </div>
+    <div id="tutorialCrease" hidden>
+      <svg viewBox="0 0 200 130" role="img" aria-label="A cubic curve, its control polygon and a knot inserted at 0.5">
+        <polyline id="tutorialCreasePolygon" fill="none" stroke="#9aa0aa" stroke-dasharray="4 4"/>
+        <path id="tutorialCreaseCurve" fill="none" stroke="#8ab4f8" stroke-width="4"/>
+        <g id="tutorialCreasePoints"></g>
+      </svg>
+      <p id="tutorialCreaseStatus" class="tutorial-readout"></p>
+      <div class="tutorial-buttons">
+        <button id="tutorialInsert" class="panel-button" type="button">Insert knot 0.5</button>
+        <button id="tutorialMovePoint" class="panel-button" type="button">Move the point at u = 0.5</button>
+        <button id="tutorialCreaseReset" class="panel-button" type="button">Start again</button>
+      </div>
+    </div>
     <div id="tutorialWeight" hidden>
       <svg viewBox="0 0 200 130" role="img" aria-label="A curve pulled toward a control point as its weight increases">
         <path d="M20 110 L100 20 L180 110" fill="none" stroke="#9aa0aa" stroke-dasharray="4 4"/>
@@ -765,6 +785,7 @@
       <button id="tutorialNext" class="panel-button" type="button">Next</button>
       <button id="tutorialSkip" class="panel-button" type="button">Skip tutorial</button>
     </div>
+    <p id="tutorialNote" class="tutorial-note" role="status" hidden></p>
   </section>
 
   <script type="module" src="./src/bootstrap.ts"></script>

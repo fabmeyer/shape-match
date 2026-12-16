@@ -6,7 +6,7 @@ const api = 'https://accounts.example.invalid/api';
 const sessionKey = 'shape-match/auth-session/v1';
 const profile = {
   nickname: 'Player', generation: 'test-generation',
-  progress: { best: {}, hintUsed: {} }, tutorialSeen: false,
+  progress: { best: {}, hintUsed: {} }, tutorialSeen: false, tutorialDone: false,
 };
 let bootWidth = 0;
 const realFetch = globalThis.fetch.bind(globalThis);

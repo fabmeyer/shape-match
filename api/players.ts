@@ -34,7 +34,7 @@ export class Players {
     const existing = await this.store.get(key);
     if (existing && !existing.deleted) throw new AccountError(409, 'A game profile already exists. Reload to continue.');
     const profile: PlayerProfile = {
-      nickname: name, generation: randomUUID(), progress: emptyProgress(), tutorialSeen: false,
+      nickname: name, generation: randomUUID(), progress: emptyProgress(), tutorialSeen: false, tutorialDone: false,
     };
     try {
       await this.store.write({ key, profile, deleted: false }, existing?.etag);
@@ -69,7 +69,7 @@ export class Players {
         // A tombstone prevents delayed saves on another device from recreating deleted data.
         await this.store.write({
           key, deleted: true,
-          profile: { nickname: '', generation: randomUUID(), progress: emptyProgress(), tutorialSeen: false },
+          profile: { nickname: '', generation: randomUUID(), progress: emptyProgress(), tutorialSeen: false, tutorialDone: false },
         }, current.etag);
         return;
       } catch (error) {

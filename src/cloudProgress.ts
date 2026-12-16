@@ -1,6 +1,6 @@
 import { mergeProgress, parseProfile, parseUpdate, type PlayerProfile, type ProgressUpdate } from '../shared/account.ts';
 import { PROGRESS_STORAGE_KEY, type ProgressStorage } from './progress.ts';
-import { TUTORIAL_STORAGE_KEY } from './tutorial.ts';
+import { TUTORIAL_DONE, TUTORIAL_STORAGE_KEY } from './tutorial.ts';
 
 type CacheStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type Save = (update: ProgressUpdate) => Promise<PlayerProfile>;
@@ -30,6 +30,7 @@ export class CloudProgress implements ProgressStorage {
         this.profile = {
           ...remote, progress: mergeProgress(remote.progress, cached.progress),
           tutorialSeen: remote.tutorialSeen || cached.tutorialSeen,
+          tutorialDone: remote.tutorialDone || cached.tutorialDone,
         };
         this.dirty = true;
       }
@@ -49,7 +50,7 @@ export class CloudProgress implements ProgressStorage {
 
   getItem(key: string): string | null {
     if (key === PROGRESS_STORAGE_KEY) return JSON.stringify(this.profile.progress);
-    if (key === TUTORIAL_STORAGE_KEY) return this.profile.tutorialSeen ? 'seen' : null;
+    if (key === TUTORIAL_STORAGE_KEY) return this.profile.tutorialDone ? TUTORIAL_DONE : null;
     throw new Error('Unsupported account storage key.');
   }
 
@@ -58,8 +59,8 @@ export class CloudProgress implements ProgressStorage {
     if (key === PROGRESS_STORAGE_KEY) {
       const update = parseUpdate({ ...this.profile, progress: JSON.parse(value) }, this.levels);
       this.profile = { ...this.profile, progress: mergeProgress(this.profile.progress, update.progress) };
-    } else if (key === TUTORIAL_STORAGE_KEY && value === 'seen') {
-      this.profile = { ...this.profile, tutorialSeen: true };
+    } else if (key === TUTORIAL_STORAGE_KEY && value === TUTORIAL_DONE) {
+      this.profile = { ...this.profile, tutorialDone: true };
     } else {
       throw new Error('Unsupported account storage update.');
     }
@@ -120,6 +121,7 @@ export class CloudProgress implements ProgressStorage {
           ...remote,
           progress: mergeProgress(remote.progress, this.profile.progress),
           tutorialSeen: remote.tutorialSeen || this.profile.tutorialSeen,
+          tutorialDone: remote.tutorialDone || this.profile.tutorialDone,
         };
         this.dirty = revision !== this.revision;
         this.persist();

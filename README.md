@@ -15,8 +15,10 @@ development, `?task=house` opens a Level directly on the Workbench, past the loc
 `?reset` (development server only) starts as on a first visit: it deletes the progress, tutorial state and
 cached account data this browser keeps for the game (the login stays), then removes itself from the address.
 
-On the first visit, **Play** starts a guided Level 1. The tutorial can be skipped without losing
-edits or replayed from the Board (Tutorial button); completion or skipping is remembered in the browser.
+On the first visit, **Play** starts a guided Level 1 with lessons on the theory. New players must
+finish it (a Hand-in of Level 1 with at least one Star) before the Board unlocks; players with a Best
+can skip it. It can be replayed from the Board (Tutorial button); completion is remembered in the
+browser and in the Game profile.
 On the Workbench, **Show → Tessellation** shows the triangles used to draw both
 surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
 Best fit; **Target preview** moves the Target out of the 3D view into a small window in the lower right
@@ -128,7 +130,7 @@ are imported with `?raw`.
 | `src/bootstrap.ts`, `src/cloudProgress.ts` | Email login, account UI, pending cloud saves and retries |
 | `api/`, `shared/account.ts` | Authenticated account API, Table Storage, shared validation and merges |
 | `src/game.ts`, `src/resultScreen.ts`, `src/game.css` | Game screens: Title, Board, Order, Result after a Hand-in |
-| `src/tutorial.ts` | Guided Level 1, tutorial state and the separate weight illustration |
+| `src/tutorial.ts` | Guided Level 1 with lessons, tutorial state and the weight, basis and crease illustrations |
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
 | `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |

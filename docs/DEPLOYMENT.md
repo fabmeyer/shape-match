@@ -253,6 +253,44 @@ user-assigned Function identity. The old container is retained. Verify API
 health and the data firewall afterward; do not delete the old package or
 open the private firewall as part of rollback.
 
+## Wiping all player data
+
+[`api/scripts/wipe-database.ts`](../api/scripts/wipe-database.ts) puts the game
+back to state zero: it deletes every row in the AuthState, Accounts and Players
+tables (sessions and sign-in state first). All players are signed out, the
+leaderboard is empty, and everyone must sign up again. Browsers discard their
+cached progress because the new profiles have a new generation. This cannot be
+undone except from a backup.
+
+Prerequisites: Node.js 22.18 or later, `npm --prefix api ci`, and the Azure CLI
+signed in (`az login`) with rights to read the Function's app settings and change
+the data account's network rules. Your login also needs data access to the tables,
+which the deployment does not grant to people:
+
+```bash
+az role assignment create --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --assignee-principal-type User --role "Storage Table Data Contributor" \
+  --scope "$(az storage account show -g RG -n DATA_ACCOUNT --query id -o tsv)"
+```
+
+The role can take a few minutes to apply; remove it again when done. Then run:
+
+```bash
+cd api
+node scripts/wipe-database.ts --resource-group RG --function-app APP --dry-run   # counts only
+node scripts/wipe-database.ts --resource-group RG --function-app APP --backup ../wipe-backup.json
+```
+
+`AZURE_RESOURCE_GROUP` and `AZURE_FUNCTION_APP` can replace the two flags. The
+script reads the table endpoint and names from the Function's app settings,
+looks up your public IP (or takes `--ip`), adds it to the data account firewall
+for the run and removes it afterwards, also after errors or Ctrl-C. It shows the
+row counts and asks you to type the data storage account name before deleting
+(`--confirm NAME` skips the prompt). `--backup` writes all rows, including email
+addresses, to an owner-readable file: keep it private and delete it when no
+longer needed. Run the wipe when no one is playing; rows written during the
+wipe are removed in a repeat pass.
+
 ## Cost and shutdown
 
 The plan targets a CHF 20 monthly alert budget. Flex Consumption can scale to

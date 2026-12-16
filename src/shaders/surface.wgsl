@@ -10,9 +10,19 @@ struct Camera {
 // per surface: its colour (violet for the learner, orange for the target) and where it is drawn. The model
 // matrix moves the drawing only (the Hand-in animation: slide together, then the best fit); it is a turn
 // plus a move, so it turns the normals the same way
+// explain and influence: two regions of the parameter square tinted on the surface, the Explanation's
+// (hatched) and the selected point's influence (cyan). Each is (u0, u1, v0, v1), empty when u0 > u1, and
+// the (u, v) where the point pulls hardest; the tint follows a bump that is 0 at the region's border and
+// 1 at that peak, like the point's basis function
+struct Region {
+  rect : vec4f,
+  peak : vec4f,
+};
 struct Surface {
-  color : vec4f,
-  model : mat4x4f,
+  color     : vec4f,
+  model     : mat4x4f,
+  explain   : Region,
+  influence : Region,
 };
 @group(0) @binding(1) var<uniform> surface : Surface;
 
@@ -69,9 +79,43 @@ fn lit(in : VertexOut, base : vec3f) -> vec4f {
   return vec4f(base * (0.3 + 0.7 * diffuse) + specular, 1.0);
 }
 
+// 0 at a and c, 1 at the peak b, smooth in between (one side is empty when b is at the border)
+fn bump(t : f32, a : f32, b : f32, c : f32) -> f32 {
+  if (t < a || t > c) { return 0.0; }
+  if (t <= b) { return select(1.0, smoothstep(0.0, 1.0, (t - a) / (b - a)), b > a); }
+  return select(1.0, smoothstep(0.0, 1.0, (c - t) / (c - b)), c > b);
+}
+
+// x: the bump (how strongly the point pulls here), y: the rim along the region's border (a few pixels wide),
+// z: 1 inside the region
+fn regionTint(uv : vec2f, r : Region, width : vec2f) -> vec3f {
+  let q = r.rect;
+  if (q.x > q.y || uv.x < q.x || uv.x > q.y || uv.y < q.z || uv.y > q.w) { return vec3f(0.0); }
+  let strength = bump(uv.x, q.x, r.peak.x, q.y) * bump(uv.y, q.z, r.peak.y, q.w);
+  let edge = min(min((uv.x - q.x) / width.x, (q.y - uv.x) / width.x), min((uv.y - q.z) / width.y, (q.w - uv.y) / width.y));
+  return vec3f(strength, 1.0 - smoothstep(1.0, 2.5, edge), 1.0);
+}
+
+const EXPLAIN_COLOR : vec3f = vec3f(1.0, 0.95, 0.7);
+const INFLUENCE_COLOR : vec3f = vec3f(0.3, 0.85, 0.95);
+
+// width: fwidth(uv), taken by the caller in uniform control flow (before the heatmap's search loop);
+// pixel: the fragment's position on the screen, for the hatching
+fn withRegions(uv : vec2f, fw : vec2f, pixel : vec2f, base : vec3f) -> vec3f {
+  let width = max(fw, vec2f(1e-6));
+  var c = base;
+  let i = regionTint(uv, surface.influence, width);
+  c = mix(c, INFLUENCE_COLOR, min(1.0, 0.3 * i.z + 0.5 * i.x + 0.6 * i.y));
+  let e = regionTint(uv, surface.explain, width);
+  let stripe = select(0.0, 1.0, fract((pixel.x + pixel.y) / 10.0) < 0.45);
+  c = mix(c, EXPLAIN_COLOR, (0.25 + 0.6 * e.x) * stripe * e.z + 0.8 * e.y);
+  return c;
+}
+
 @fragment
 fn fs_main(in : VertexOut) -> @location(0) vec4f {
-  return lit(in, surface.color.rgb);
+  let fw = fwidth(in.uv);
+  return lit(in, withRegions(in.uv, fw, in.position.xy, surface.color.rgb));
 }
 
 @fragment
@@ -141,5 +185,6 @@ fn heatColor(d : f32, base : vec3f) -> vec3f {
 
 @fragment
 fn fs_heat(in : VertexOut) -> @location(0) vec4f {
-  return lit(in, heatColor(heatDistance(in.uv), surface.color.rgb));
+  let fw = fwidth(in.uv);
+  return lit(in, withRegions(in.uv, fw, in.position.xy, heatColor(heatDistance(in.uv), surface.color.rgb)));
 }

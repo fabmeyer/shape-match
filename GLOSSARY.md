@@ -41,7 +41,7 @@ The Shape distance shown to the learner as a percentage, where 100 % means the R
 _Avoid_: Similarity, accuracy
 
 **Parameter comparison**:
-A comparison of the control points and weights of the Learner surface and the Target, used for Hints. It only makes sense while both still share the same Layout, including their knot vectors.
+A comparison of the control points and weights of the Learner surface and the Target, used as a reference in the evaluation. It only makes sense while both still share the same Layout, including their knot vectors.
 _Avoid_: Direct comparison, parameter distance
 
 **Noise floor**:
@@ -76,9 +76,21 @@ _Avoid_: Coin, point
 The highest Stars and Match the learner has handed in for a Level, shown on the Result screen and the Board as their hi-score.
 _Avoid_: Record, top score
 
-**Hint**:
-An actionable suggestion to change a control point's position or weight, found by Parameter comparison. It is one possible change, not necessarily the only solution, and does not reduce Stars.
-_Avoid_: Tip, help
+**Explanation**:
+The suggestion shown by the Explain button: the one change to a control point's position or weight that lowers the Shape distance most, with the reason it helps and the Match it should gain. It never shows the Target's exact values, is one possible change, not the only solution, and does not reduce Stars.
+_Avoid_: Hint, tip, help
+
+**Influence view**:
+The shading of the part of the surface that one selected control point changes, strongest where it pulls hardest. Outside it, moving the point changes nothing (local support).
+_Avoid_: Support view, heat
+
+**Practice question**:
+A "predict, then try" question in Explore about the theory, checked against the learner's own surface. It gives no Stars and is not part of a Hand-in.
+_Avoid_: Challenge, quiz
+
+**Tutorial** _(agreed)_:
+The guided first Level, taught in large lessons and hands-on steps. A new player must finish it, meaning a Hand-in of Level 1 that Passed, before the Board unlocks. Players who already have a Best are only offered it.
+_Avoid_: Onboarding, intro
 
 ## Progression
 

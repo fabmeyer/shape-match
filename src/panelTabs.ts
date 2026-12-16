@@ -1,4 +1,4 @@
-// the side panel's tabs: Task (Match, Hand in, Hint), Shape (points, weights, knots, reset), Explore (math views).
+// the side panel's tabs: Task (Match, Hand in, Explain), Shape (points, weights, knots, reset), Explore (math views).
 // Accessible tabs: role="tab" buttons with aria-selected and aria-controls, Left/Right/Home/End move between them.
 // A pure helper first (tested in panelTabs.test.ts), then the DOM part.
 

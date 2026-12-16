@@ -30,7 +30,10 @@ import { overlayTargetModel } from './overlay.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
 import { HeatLegend, LEARNER_COLOUR } from './heatLegend.ts';
 import { PanelTabs } from './panelTabs.ts';
-import { findHint } from './hint.ts';
+import { explanationText, findExplanation } from './explain.ts';
+import { contributions, pointName, shareAt, supportRegion, type Region } from './influence.ts';
+import { availableKinds, checkQuestion, makeQuestion, type Question, type QuestionKind } from './practice.ts';
+import { matchPercent } from './grading.ts';
 import { GpuTimer, RollingMean } from './gpuTimer.ts';
 import surfaceCode from './shaders/surface.wgsl?raw';
 import pointsCode from './shaders/points.wgsl?raw';
@@ -218,9 +221,15 @@ const pipelines: SurfacePipelines = {
 
 // per surface: its colour and its model matrix (Surface in surface.wgsl); the matrix only moves in the Hand-in animation
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+// highlighted regions of the parameter square (Surface.explain and Surface.influence in surface.wgsl)
+const NO_REGION = [1, 0, 1, 0, 0, 0, 0, 0];
+const EXPLAIN_OFFSET = 80, INFLUENCE_OFFSET = 112;
+function writeRegion(buffer: GPUBuffer, offset: number, r: Region | undefined) {
+  device.queue.writeBuffer(buffer, offset, new Float32Array(r ? [r.u0, r.u1, r.v0, r.v1, r.peakU, r.peakV, 0, 0] : NO_REGION));
+}
 function colorBuffer(label: string, rgb: [number, number, number]): GPUBuffer {
-  const buffer = device.createBuffer({ label, size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(buffer, 0, new Float32Array([...rgb, 1, ...IDENTITY]));
+  const buffer = device.createBuffer({ label, size: 144, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(buffer, 0, new Float32Array([...rgb, 1, ...IDENTITY, ...NO_REGION, ...NO_REGION]));
   return buffer;
 }
 const learnerColorBuffer = colorBuffer('learner colour', LEARNER_COLOUR);
@@ -235,7 +244,7 @@ const previewColorBuffer = colorBuffer('Target preview colour', [0.85, 0.58, 0.3
 const FLAG_SELECTED = 1;
 const FLAG_ACTIVE = 2;
 const FLAG_MARKER = 4;
-const FLAG_HINT = 32;
+const FLAG_EXPLAIN = 32;
 
 // the surface point S(u, v) of the parameter space view, drawn like a control point
 const markerData = new Float32Array(4);
@@ -303,7 +312,7 @@ errorResSelect.addEventListener('change', () => {
   grader.resolution = Number(errorResSelect.value);
   lastMeasurement = undefined;
   gradeCurrent = false;
-  updateHint();
+  updateExplain();
   updateOverlayNotice();
 });
 // the grader: switching it also picks its error grid (64 for nearest point, 128 for the same grid point)
@@ -320,7 +329,7 @@ metricSelect.addEventListener('change', () => {
   grader.metric = (choice === 'aligned' ? 'paired' : choice === 'nearest-aligned' ? 'nearest' : choice) as Metric;
   lastMeasurement = undefined;
   gradeCurrent = false;
-  updateHint();
+  updateExplain();
   updateOverlayNotice();
   errorResSelect.value = String(grader.resolution);
   debugLog.log('grader', { metric: grader.metric, align: grader.align, res: grader.resolution });
@@ -341,7 +350,7 @@ grader.onMeasured = (m) => {
   }
   lastMeasurement = m;
   gradeCurrent = true;
-  updateHint();
+  updateExplain();
   updateOverlayNotice();
 };
 const round = (x: number, digits = 3) => Number(x.toFixed(digits));
@@ -505,13 +514,16 @@ let showMath = false;  // formula section expanded
 let showSolution = false; // control points of the target
 let showWalkers = false;  // row curves, walkers and iso-curve at the current (u, v)
 let showMarker = true;    // the pink dot S(u, v) on the surface
+let showInfluence = true; // the selected control point's region, shaded cyan on the surface
 let showTessellation = false;
 let showOverlay = false;
 let showPreview = false;  // true: the Target only in the corner window; false: side by side in the 3D view
 let gradeCurrent = false;
-let hintVisible = false;
-let hintIndex: number | undefined;
-const hintText = document.getElementById('hintText') as HTMLElement;
+let explainVisible = false;
+let explainIndex: number | undefined;
+const explainBox = document.getElementById('explainBox') as HTMLElement;
+const explainAction = document.getElementById('explainAction') as HTMLElement;
+const explainWhy = document.getElementById('explainWhy') as HTMLElement;
 const overlayNotice = document.getElementById('overlayNotice') as HTMLElement;
 const panelTabs = new PanelTabs(document.getElementById('panelTabs') as HTMLElement);
 
@@ -612,6 +624,96 @@ const dragger = new PointDragger(canvas, camera, net, {
 });
 const paramView = new ParamSpaceView(document.getElementById('uvCanvas') as HTMLCanvasElement, net, uvChanged);
 
+// Explore: the control points that make up S(u, v), with their shares; a row selects its point
+const contribPanel = document.getElementById('contribPanel') as HTMLDetailsElement;
+const contribList = document.getElementById('contribList') as HTMLOListElement;
+const contribSum = document.getElementById('contribSum') as HTMLElement;
+const influenceInfo = document.getElementById('influenceInfo') as HTMLElement;
+function updateContributions() {
+  const all = contributions(net, paramView.u, paramView.v);
+  const sum = all.reduce((t, c) => t + c.share, 0);
+  contribSum.textContent = `${all.length} control points reach S(${paramView.u.toFixed(2)}, ${paramView.v.toFixed(2)}); their shares add up to ${sum.toFixed(3)}.`;
+  const selected = visibleSelection();
+  contribList.replaceChildren(...all.map((c) => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.index = String(c.index);
+    button.setAttribute('aria-pressed', String(selected.has(c.index)));
+    button.title = `Select ${pointName(net, c.index)}`;
+    const name = document.createElement('span');
+    name.textContent = pointName(net, c.index);
+    const bar = document.createElement('span');
+    bar.className = 'contrib-bar';
+    bar.style.width = `${(100 * c.share / all[0].share).toFixed(1)}%`;
+    const share = document.createElement('span');
+    share.textContent = `${(100 * c.share).toFixed(1)} %`;
+    const weight = document.createElement('span');
+    weight.className = 'muted';
+    weight.textContent = `w ${c.weight.toFixed(2)}`;
+    button.append(name, bar, share, weight);
+    row.append(button);
+    return row;
+  }));
+}
+contribList.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest('button');
+  if (!button?.dataset.index) return;
+  if (!showPoints) {
+    pointsSwitch.checked = true;
+    pointsSwitch.dispatchEvent(new Event('change'));
+  }
+  dragger.selected.clear();
+  dragger.selected.add(Number(button.dataset.index));
+  selectionChanged();
+  updateContributions();
+});
+contribPanel.addEventListener('toggle', () => updateMath());
+
+// Explore: "predict, then try", small questions answered on the learner's own surface (practice.ts)
+const tryPrompt = document.getElementById('tryPrompt') as HTMLElement;
+const tryChoices = document.getElementById('tryChoices') as HTMLElement;
+const tryFeedback = document.getElementById('tryFeedback') as HTMLElement;
+let question: Question | undefined;
+let questionKind: QuestionKind | undefined;
+function questionState() {
+  return { net, u: paramView.u, v: paramView.v, selected: [...visibleSelection()] };
+}
+function nextQuestion() {
+  const kinds = availableKinds(net, task.tools.weights);
+  questionKind = kinds[(questionKind === undefined ? 0 : kinds.indexOf(questionKind) + 1) % kinds.length];
+  question = makeQuestion(questionKind, questionState());
+  tryPrompt.textContent = question.prompt;
+  tryFeedback.textContent = '';
+  tryChoices.replaceChildren(...(question.choices ?? []).map((text, i) => {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'tryChoice';
+    radio.value = String(i);
+    label.append(radio, text);
+    return label;
+  }));
+}
+document.getElementById('tryNext')!.addEventListener('click', nextQuestion);
+// a new Level (or Layout) starts the questions again: the old points may not exist any more
+function restartQuestions() {
+  questionKind = undefined;
+  question = undefined;
+  nextQuestion();
+}
+document.getElementById('tryCheck')!.addEventListener('click', () => {
+  if (!question) return;
+  const picked = tryChoices.querySelector<HTMLInputElement>('input:checked');
+  if (question.choices && !picked) {
+    tryFeedback.textContent = 'Choose an answer first.';
+    return;
+  }
+  const result = checkQuestion(question, questionState(), picked ? Number(picked.value) : undefined);
+  tryFeedback.textContent = `${result.correct ? '✅' : '❌'} ${result.feedback}`;
+  debugLog.log('question', { kind: question.kind, correct: result.correct });
+});
+
 // partition of unity: one plot per parameter direction; dragging in it moves u or v
 const partitionPanel = document.getElementById('partitionPanel') as HTMLDetailsElement;
 const partitionU = new PartitionView(document.getElementById('partitionU') as HTMLCanvasElement, 'u',
@@ -647,7 +749,7 @@ function pointsChanged() {
   gradeCurrent = false;
   updateMath();
   updateWeightPanel();
-  updateHint();
+  updateExplain();
 }
 
 function selectionChanged() {
@@ -669,6 +771,8 @@ function updateMath() {
   device.queue.writeBuffer(markerBuffer, 0, markerData);
   uploadFlags();
   if (showMath && exploreVisible()) updateMathPanel(mathValues, net, surfaceEval);
+  if (contribPanel.open && exploreVisible()) updateContributions();
+  updateInfluenceInfo();
   if (showWalkers) uploadWalkers();
 }
 
@@ -684,7 +788,7 @@ function uploadWalkers() {
 function uploadFlags() {
   flagData.fill(0);
   for (const k of visibleSelection()) flagData[k] |= FLAG_SELECTED;
-  if (hintIndex !== undefined) flagData[hintIndex] |= FLAG_HINT;
+  if (explainIndex !== undefined) flagData[explainIndex] |= FLAG_EXPLAIN;
   // the awake control points belong to the surface point: marked only while it is shown
   if (showMarker) {
     for (let l = 0; l <= net.q; l++) {
@@ -696,25 +800,40 @@ function uploadFlags() {
   learner!.uploadFlags(flagData);
 }
 
-function updateHint() {
-  if (!hintVisible) return;
-  hintIndex = undefined;
+// the Explanation (explain.ts): refreshed after every edit while it is shown
+function updateExplain() {
+  if (!explainVisible) return;
+  explainIndex = undefined;
+  let region: Region | undefined;
+  const say = (action: string, why = '') => { explainAction.textContent = action; explainWhy.textContent = why; };
   if (gradeCurrent && lastMeasurement?.grade?.stars === 3) {
-    hintText.textContent = 'Your shape is close enough for three Stars.';
+    say('Your shape is close enough for three Stars.', 'Hand it in, or keep refining for a higher Match.');
   } else {
-    const hint = findHint(net, task.target, task.tools);
-    if (hint.kind === 'unavailable') {
-      hintText.textContent = 'A Hint is unavailable because the Layouts differ.';
-    } else if (hint.kind === 'none') {
-      hintText.textContent = 'No useful Hint is available for the tools in this Level.';
+    const e = findExplanation(net, task.target, task.tools);
+    if (e.kind === 'unavailable') {
+      say('Explain is unavailable here.', 'The Layouts of your surface and the Target differ (for example after knot insertion). Undo or Reset brings the original Layout back.');
+    } else if (e.kind === 'none') {
+      say('No single change with the tools of this Level helps noticeably.', 'Try moving several points together, or hand in.');
     } else {
-      hintIndex = hint.index;
-      const point = `P(${hint.index % net.countU}, ${Math.floor(hint.index / net.countU)})`;
-      const what = hint.kind === 'point' ? `its ${['x', 'y', 'z'][hint.axis]} position` : 'its weight';
-      hintText.textContent = `${point}: ${hint.direction} ${what}. This is one possible change, not the only solution.`;
+      explainIndex = e.index;
+      region = e.region;
+      const m = lastMeasurement;
+      const match = m?.grade && m.calibration
+        ? { now: m.grade.match, after: matchPercent(m.grade.rms * e.rmsAfter / e.rmsBefore, m.calibration) }
+        : undefined;
+      const text = explanationText(net, e, match);
+      say(text.action, text.why);
     }
   }
+  writeRegion(learnerColorBuffer, EXPLAIN_OFFSET, region);
   uploadFlags();
+}
+
+function hideExplain() {
+  explainVisible = false;
+  explainIndex = undefined;
+  explainBox.hidden = true;
+  writeRegion(learnerColorBuffer, EXPLAIN_OFFSET, undefined);
 }
 
 function updateOverlayNotice() {
@@ -840,7 +959,33 @@ weightSlider.max = String(Math.log(WEIGHT_MAX));
 weightSlider.step = '0.001';
 const sliderValue = (w: number) => String(Math.log(w));
 
+// the Influence view: where the one selected control point changes the surface (local support)
+function updateInfluence() {
+  const selected = [...visibleSelection()];
+  const k = selected.length === 1 ? selected[0] : undefined;
+  writeRegion(learnerColorBuffer, INFLUENCE_OFFSET, showInfluence && k !== undefined ? supportRegion(net, k) : undefined);
+  updateInfluenceInfo();
+}
+
+// the selected point's region and its share in S(u, v) (Shape tab); the share changes with (u, v)
+function updateInfluenceInfo() {
+  const selected = [...visibleSelection()];
+  influenceInfo.hidden = selected.length !== 1;
+  if (selected.length !== 1) return;
+  const k = selected[0];
+  const r = supportRegion(net, k);
+  const share = shareAt(net, k, paramView.u, paramView.v);
+  const whole = r.u0 <= 0 && r.u1 >= 1 && r.v0 <= 0 && r.v1 >= 1;
+  const cyan = showInfluence ? ' (cyan on your surface, strongest where it pulls hardest)' : '';
+  influenceInfo.textContent = (whole
+    ? `It changes the whole surface${cyan}: its basis functions N(u) N(v) are not 0 anywhere on the parameter square.`
+    : `It changes the surface only for u ${r.u0.toFixed(2)}–${r.u1.toFixed(2)} and v ${r.v0.toFixed(2)}–${r.v1.toFixed(2)}${cyan}.`)
+    + ` Its share in the pink dot S(${paramView.u.toFixed(2)}, ${paramView.v.toFixed(2)}): `
+    + `R = ${(100 * share).toFixed(1)} %${share === 0 ? ', so it does not move that point' : ''}.`;
+}
+
 function updateWeightPanel() {
+  updateInfluence();
   const selected = [...visibleSelection()];
   weightSlider.disabled = weightNumber.disabled = selected.length === 0 || !task.tools.weights;
   if (selected.length === 0) {
@@ -961,6 +1106,7 @@ knotValue.addEventListener('keydown', (e) => { if (e.key === 'Enter') insertKnot
 // (also needed inside a Level when knot insertion changes the Layout)
 // keepHistory: the change is an undoable step inside the Level (knot insertion, its undo, Reset)
 function setLearner(next: ControlNet, keepHistory = false) {
+  const newLayout = !keepHistory || !sameLayout(net, next); // the questions name points of the old Layout
   net = next;
   knotStatus.textContent = ''; // about the previous Layout
   gradeCurrent = false;
@@ -1001,17 +1147,16 @@ function setLearner(next: ControlNet, keepHistory = false) {
   partitionV.setBasis(net.countV, net.q, net.knotsV);
   updateMath();
   updateWeightPanel();
-  updateHint();
+  updateExplain();
   updateKnotPanel();
+  if (newLayout) restartQuestions();
 }
 
 function loadTask(next: Task) {
   task = next;
   lastMeasurement = undefined;
   gradeCurrent = false;
-  hintVisible = false;
-  hintIndex = undefined;
-  hintText.hidden = true;
+  hideExplain();
   heatScaleKnown = false; // the new Level's scale comes with its calibration
   debugLog.log('level', { id: task.id, title: task.title, startSeed: task.startSeed });
   const seedInput = document.getElementById('startSeed') as HTMLInputElement;
@@ -1189,6 +1334,11 @@ markerSwitch.addEventListener('change', () => {
   showMarker = markerSwitch.checked;
   uploadFlags(); // the cyan rings follow the switch
 });
+const influenceSwitch = document.getElementById('toggleInfluence') as HTMLInputElement;
+influenceSwitch.addEventListener('change', () => {
+  showInfluence = influenceSwitch.checked;
+  updateInfluence();
+});
 const walkersSwitch = document.getElementById('toggleWalkers') as HTMLInputElement;
 walkersSwitch.addEventListener('change', () => {
   showWalkers = walkersSwitch.checked;
@@ -1215,14 +1365,15 @@ previewSwitch.addEventListener('change', () => {
   const view = viewFraming();
   camera.frame(view.target, view.distance, reducedMotion() ? 0 : VIEW_GLIDE_MS);
 });
-document.getElementById('hint')!.addEventListener('click', () => {
-  hintVisible = true;
-  hintText.hidden = false;
+document.getElementById('explain')!.addEventListener('click', () => {
+  explainVisible = true;
+  explainBox.hidden = false;
+  debugLog.log('explain', {});
   if (!showPoints) {
     pointsSwitch.checked = true;
     pointsSwitch.dispatchEvent(new Event('change'));
   }
-  updateHint();
+  updateExplain();
 });
 // the side panel's tabs (panelTabs.ts); the Explore views redraw when they become visible
 function exploreVisible(): boolean {

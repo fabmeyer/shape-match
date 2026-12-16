@@ -248,6 +248,18 @@
     @keyframes ready-glow { 50% { box-shadow: 0 3px 0 #b8741a, 0 0 14px 2px rgba(245, 197, 66, 0.55); } }
     @media (prefers-reduced-motion: reduce) { .hand-in.ready { animation: none; } .meter-fill { transition: none; } }
 
+    .explain-button {
+      width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 8px; cursor: pointer;
+      font: 600 16px system-ui, sans-serif; color: #2a1a00; background: #f5c542;
+      box-shadow: 0 3px 0 #b8901a; transition: transform 0.08s, box-shadow 0.08s;
+    }
+    .explain-button:hover { background: #f8d466; }
+    .explain-button:active { transform: translateY(3px); box-shadow: 0 0 0 #b8901a; }
+    .explain-button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+    .explain-box { margin-top: 10px; padding: 10px 12px; border-left: 3px solid #f5c542; background: #1e2027; border-radius: 0 6px 6px 0; }
+    .explain-box p { margin: 0 0 6px; }
+    .explain-action { font-weight: 600; color: #f5d77a; }
+    .explain-note { font-size: 12px; margin-bottom: 0 !important; }
     .task-tools { font-size: 12px; }
     .report-text { width: 100%; box-sizing: border-box; font: 11px ui-monospace, monospace; background: #1e2027; color: #c9ccd3; border: 1px solid #333844; border-radius: 4px; }
     .panel-button {
@@ -260,6 +272,14 @@
     .perf-table th { text-align: left; font-weight: normal; opacity: 0.7; padding: 2px 8px 2px 0; white-space: nowrap; vertical-align: top; }
     .perf-table td { font-variant-numeric: tabular-nums; padding: 2px 0; overflow-wrap: anywhere; }
     #uvCanvas { width: 100%; aspect-ratio: 1; display: block; touch-action: none; cursor: crosshair; }
+    .contrib-list { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 2px; }
+    .contrib-list button { display: grid; grid-template-columns: 4.5em 1fr 3.2em 3.6em; gap: 6px; align-items: center;
+      width: 100%; padding: 2px 4px; background: none; border: 1px solid transparent; border-radius: 4px; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+    .contrib-list button:hover, .contrib-list button[aria-pressed="true"] { border-color: #5ad1e6; }
+    .contrib-bar { height: 8px; background: #5ad1e6; border-radius: 2px; }
+    .try-choices { display: grid; gap: 4px; margin: 4px 0; }
+    .try-choices label { display: flex; gap: 6px; align-items: baseline; }
+    .try-buttons { display: flex; gap: 6px; }
     canvas.partition { width: 100%; height: 130px; display: block; touch-action: none; cursor: ew-resize; margin: 4px 0 6px; }
 
     math { font-size: 15px; }
@@ -348,6 +368,11 @@
         <span class="track"></span>
         Points
       </label>
+      <label class="switch" title="Shade the part of your surface that the selected control point changes (cyan, strongest where it pulls hardest)">
+        <input id="toggleInfluence" type="checkbox" role="switch" checked>
+        <span class="track"></span>
+        Influence
+      </label>
       <label class="switch" title="Colour your surface by how far it is from the target: your colour = within the Tolerance, yellow to red = further off">
         <input id="toggleHeatmap" type="checkbox" role="switch" checked>
         <span class="track"></span>
@@ -425,8 +450,12 @@
         <span id="bestStars" class="muted">No hand-in yet</span>
       </div>
       <button id="handIn" class="hand-in" disabled>Calibrating…</button>
-      <p><button id="hint" class="panel-button" type="button">Hint</button></p>
-      <p id="hintText" role="status" hidden></p>
+      <button id="explain" class="explain-button" type="button" title="The most useful next change, and why it helps">💡 Explain the next step</button>
+      <div id="explainBox" class="explain-box" role="status" hidden>
+        <p id="explainAction" class="explain-action"></p>
+        <p id="explainWhy" class="muted"></p>
+        <p id="explainNote" class="muted explain-note">One possible change, not the only solution. It never costs Stars.</p>
+      </div>
     </section>
     </div>
 
@@ -434,6 +463,7 @@
     <section>
       <h2>Control points</h2>
       <p id="selectionInfo" class="muted"></p>
+      <p id="influenceInfo" class="muted" hidden></p>
       <label class="row">
         Weight w
         <input id="weight" type="range" min="-2.303" max="1.609" step="0.001" value="0" disabled title="Exponential: log(w), from 0.1 to 5">
@@ -472,6 +502,29 @@
       <button id="resetUV" class="panel-button" title="Put the pink dot back to the centre, u = 0.5 and v = 0.5">Reset to (0.5, 0.5)</button>
       <p class="muted">Drag the pink dot. Lines are knots. The pink dot on the surface is S(u, v);
         control points with a cyan ring influence it.</p>
+      </details>
+    </section>
+
+    <section>
+      <details id="contribPanel" class="section" open>
+        <summary>What makes up S(u, v)</summary>
+        <p id="contribSum" class="muted"></p>
+        <ol id="contribList" class="contrib-list"></ol>
+        <p class="muted">Share R = N(u) N(v) w divided by the sum over all points. Click a row to select the point.</p>
+      </details>
+    </section>
+
+    <section>
+      <details id="tryPanel" class="section" open>
+        <summary>Predict, then try</summary>
+        <p id="tryPrompt"></p>
+        <div id="tryChoices" class="try-choices"></div>
+        <p class="try-buttons">
+          <button id="tryCheck" class="panel-button" type="button">Check</button>
+          <button id="tryNext" class="panel-button" type="button">Next question</button>
+        </p>
+        <p id="tryFeedback" role="status" class="muted"></p>
+        <p class="muted">For practice only: no Stars, and nothing here is graded.</p>
       </details>
     </section>
 

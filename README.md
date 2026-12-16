@@ -21,10 +21,14 @@ On the Workbench, **Show → Tessellation** shows the triangles used to draw bot
 surfaces. **Overlay** places the translucent Target over the editable surface using the grader's
 Best fit; **Target preview** moves the Target out of the 3D view into a small window in the lower right
 corner that follows the camera, and centres the view on your surface (off: both side by side, the view centred
-between them). The **Hint**
-button suggests an editable point direction or weight change without reducing Stars.
-The side panel has three tabs: **Task** (Match, Hand in, Hint), **Shape** (selected points, weights, knots,
-Reset points) and **Explore** (the parameter, partition and formula views). While control points are selected, a
+between them). The **Explain** button
+finds the one change to a control point (a move or a weight) that lowers the Shape distance most, shows its
+direction, a rough size, the Match it should gain and the hatched region of the surface it changes, and explains
+why; it never shows the Target's values and does not reduce Stars. **Show → Influence** shades the region that the
+selected control point changes (cyan, strongest where it pulls hardest).
+The side panel has three tabs: **Task** (Match, Hand in, Explain), **Shape** (selected points with their region
+and share in S(u, v), weights, knots, Reset points) and **Explore** (the parameter, partition and formula views,
+the control points that make up S(u, v), and Star-free "Predict, then try" questions checked on your surface). While control points are selected, a
 context bar next to them shows their name and weight; drag its dotted grip to move it out of the way. There are no editing modes: drag on empty space to rotate,
 right-drag or Ctrl+drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
 several, drag an arrow to move the selection. Undo: Ctrl+Z, Redo: Ctrl+Y.
@@ -130,7 +134,9 @@ are imported with `?raw`.
 | `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |
 | `src/gpuTimer.ts` | GPU time of a pass with timestamp queries, for the Performance panel |
 | `src/experiments.ts` | Experiments E1–E4 (Noise floor, moved control point, same shape in another form, ranking); run by `scripts/experiments.ts` (E1, E2) and `scripts/experiments-e3e4.ts` (E3, E4) |
-| `src/hint.ts` | Actionable point and weight suggestions for matching Layouts |
+| `src/explain.ts` | The Explanation: the move or weight change that lowers the Shape distance most, and why |
+| `src/influence.ts` | A control point's region and share R in S(u, v) (Influence view, contributions) |
+| `src/practice.ts` | "Predict, then try" questions, checked against the learner's surface |
 | `src/attempt.ts` | Seeded starting surfaces and rejection of starts that already pass |
 | `src/debugLog.ts` | Event log and debug report |
 | `src/shapeChecks.ts` | Checks for the shape library (also run by `npm test`) |

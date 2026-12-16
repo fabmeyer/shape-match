@@ -9,4 +9,4 @@ A Level is graded by a geometric Shape distance, not by comparing control points
 ## Considered options
 
 - Point-to-point Chamfer distance (the original proposal): cheaper, but its Noise floor depends strongly on resolution, so no fixed Tolerance works.
-- Parameter comparison as the grade: exact and cheap, but only defined while the Layout stays the same. Kept for Hints and as a reference in the evaluation (E3, E4).
+- Parameter comparison as the grade: exact and cheap, but only defined while the Layout stays the same. Kept for Hints and as a reference in the evaluation (E3, E4). (Hints were later replaced by Explanations, which rank changes by the Shape distance itself; see ADR 0004.)

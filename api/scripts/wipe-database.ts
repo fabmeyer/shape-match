@@ -64,8 +64,9 @@ async function waitForAccess(table: WipeTable): Promise<void> {
       await listRows(table);
       return;
     } catch (error) {
-      const { statusCode, code } = status(error);
-      if (statusCode === 403 && code === 'AuthorizationPermissionMismatch') {
+      const { statusCode } = status(error);
+      const text = `${status(error).code ?? ''} ${error instanceof Error ? error.message : ''}`;
+      if (statusCode === 403 && text.includes('AuthorizationPermissionMismatch')) {
         throw new Error('Your Azure login has no data access to the tables. Grant it "Storage Table Data Contributor" on the '
           + 'data storage account (see docs/DEPLOYMENT.md) and wait a few minutes for the role to apply.');
       }

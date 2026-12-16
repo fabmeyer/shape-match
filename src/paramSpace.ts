@@ -14,6 +14,7 @@ export class ParamSpaceView {
 
   private canvas: HTMLCanvasElement;
   net: ControlNet; // replaced when a Level loads or the Layout changes
+  marks: { u: number; v: number }[] = []; // the Surface points of Explore
   private onChange: () => void;
   private dragging = false;
 
@@ -100,6 +101,17 @@ export class ParamSpaceView {
     ctx.textAlign = 'center';
     ctx.fillText('u', x(0.5), y(0) + 27);
     ctx.fillText('v', x(0) - 22, y(0.5) + 4);
+
+    // the Surface points, same look as on the surface
+    for (const m of this.marks) {
+      ctx.beginPath();
+      ctx.arc(x(m.u), y(m.v), 4, 0, 2 * Math.PI);
+      ctx.fillStyle = '#f2f2ff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#ff40bf';
+      ctx.stroke();
+    }
 
     // the current (u, v), same colour as the marker on the surface
     ctx.beginPath();

@@ -2,10 +2,10 @@ import { mat4, vec3, type Mat4 } from 'wgpu-matrix';
 import { isMoveGesture, type ArcballCamera } from './arcball.ts';
 import { getPoint, setPoint, type ControlNet, type Point3 } from './controlNet.ts';
 
-const PICK_RADIUS_PX = 12;   // how close the mouse must be to a point to pick it
+export const PICK_RADIUS_PX = 12;   // how close the mouse must be to a point to pick it
 const ARROW_RADIUS_PX = 14;  // how close the mouse must be to an arrow to grab it (generous: a miss rotates the view)
-const CLICK_PX = 3;          // a press that moves less than this is a click, not a drag
-const ARROW_LENGTH = 0.16;   // arrow length as a fraction of the distance to the camera (constant size on screen)
+export const CLICK_PX = 3;          // a press that moves less than this is a click, not a drag
+export const ARROW_LENGTH = 0.16;   // arrow length as a fraction of the distance to the camera (constant size on screen)
 export const POINT_LIMIT = 3; // points stay inside [-POINT_LIMIT, POINT_LIMIT]
 const AXES: Point3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
@@ -13,6 +13,14 @@ export interface Gizmo {
   origin: Point3;  // centre of the selection
   length: number;  // arrow length in world units
   axis: number;    // arrow that is dragged or under the mouse (0 = x, 1 = y, 2 = z), -1 = none
+}
+
+// another tool on the same canvas (Surface points in Explore): its markers and arrows come before Shift and the
+// camera, and a click on empty space that it uses keeps the selection
+export interface OtherTool {
+  claims(e: PointerEvent): boolean;
+  claimsArrow(e: PointerEvent): boolean; // its arrows come before the control points (not before their arrows)
+  usesClick(e: PointerEvent): boolean;
 }
 
 export interface DragCallbacks {
@@ -35,6 +43,7 @@ export class PointDragger {
   selected = new Set<number>(); // indices j * countU + i
   allowMove = true;             // false: points can be selected (for weights) but not moved
   net: ControlNet;              // replaced when a Level loads or the Layout changes
+  other: OtherTool | null = null;
 
   private canvas: HTMLCanvasElement;
   private camera: ArcballCamera;
@@ -62,8 +71,8 @@ export class PointDragger {
 
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     canvas.addEventListener('pointermove', (e) => this.move(e));
-    canvas.addEventListener('pointerup', () => this.up());
-    canvas.addEventListener('pointercancel', () => this.up());
+    canvas.addEventListener('pointerup', (e) => this.up(e));
+    canvas.addEventListener('pointercancel', (e) => this.up(e));
   }
 
   // the three arrows, or null if there is nothing to show
@@ -77,7 +86,13 @@ export class PointDragger {
   // the camera asks this first and leaves such a press alone
   claims(e: PointerEvent): boolean {
     if (!this.enabled || e.button !== 0) return false;
-    return e.shiftKey || this.pickAxis(e) >= 0 || this.pickPoint(e) >= 0;
+    return this.claimsOwn(e) || (e.shiftKey && !this.other?.claims(e));
+  }
+
+  // whether one of the arrows, or a control point not covered by the other tool's arrows, is under the mouse
+  claimsOwn(e: PointerEvent): boolean {
+    if (!this.enabled || e.button !== 0) return false;
+    return this.pickAxis(e) >= 0 || (this.pickPoint(e) >= 0 && !this.other?.claimsArrow(e));
   }
 
   // the centre of the selection in client pixels (for the context bar), or null if nothing is selected,
@@ -103,6 +118,7 @@ export class PointDragger {
   private down(e: PointerEvent) {
     if (!this.enabled || isMoveGesture(e)) return;
     if (!this.claims(e)) {
+      if (this.other?.claims(e)) return; // a Surface point or its arrows
       this.emptyPress = { x: e.clientX, y: e.clientY, moved: false }; // the camera rotates meanwhile
       return;
     }
@@ -192,11 +208,11 @@ export class PointDragger {
     return !!this.axisDrag?.moved;
   }
 
-  private up() {
+  private up(e: PointerEvent) {
     if (this.emptyPress) {
       const { moved } = this.emptyPress;
       this.emptyPress = null;
-      if (!moved) this.clear(); // a click on empty space; a drag only turned the view and keeps the selection
+      if (!moved && !this.other?.usesClick(e)) this.clear(); // a click on empty space; a drag only turned the view and keeps the selection
       return;
     }
     if (this.axisDrag) {
@@ -242,14 +258,7 @@ export class PointDragger {
 
   // position on the canvas in CSS pixels and depth (0 = near), or null if the point is behind the camera
   private toScreen(p: Point3): [number, number, number] | null {
-    const m = this.viewProjection();
-    const cx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
-    const cy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
-    const cz = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
-    const cw = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
-    if (cw <= 0) return null;
-    const r = this.canvas.getBoundingClientRect();
-    return [(cx / cw * 0.5 + 0.5) * r.width, (0.5 - cy / cw * 0.5) * r.height, cz / cw];
+    return toScreen(this.viewProjection(), this.canvas.getBoundingClientRect(), p);
   }
 
   private mouse(e: PointerEvent): [number, number] {
@@ -283,29 +292,7 @@ export class PointDragger {
   private pickAxis(e: PointerEvent): number {
     if (!this.allowMove || this.selected.size === 0) return -1;
     const o = this.centre();
-    const length = this.arrowLength(o);
-    const [mx, my] = this.mouse(e);
-
-    let best = -1;
-    let bestDist = ARROW_RADIUS_PX;
-    for (let axis = 0; axis < 3; axis++) {
-      const a = AXES[axis];
-      // the first quarter is left out: there the three arrows meet and the control point sits
-      const from = this.toScreen([o[0] + a[0] * length * 0.25, o[1] + a[1] * length * 0.25, o[2] + a[2] * length * 0.25]);
-      const to = this.toScreen([o[0] + a[0] * length, o[1] + a[1] * length, o[2] + a[2] * length]);
-      if (!from || !to) continue;
-      // distance from the mouse to the segment from-to
-      const dx = to[0] - from[0];
-      const dy = to[1] - from[1];
-      const len2 = dx * dx + dy * dy;
-      const t = len2 > 0 ? Math.min(1, Math.max(0, ((mx - from[0]) * dx + (my - from[1]) * dy) / len2)) : 0;
-      const d = Math.hypot(from[0] + t * dx - mx, from[1] + t * dy - my);
-      if (d < bestDist) {
-        bestDist = d;
-        best = axis;
-      }
-    }
-    return best;
+    return pickArrow(this.mouse(e), (p) => this.toScreen(p), o, this.arrowLength(o));
   }
 
   // ---------------------------------------------------------
@@ -333,19 +320,68 @@ export class PointDragger {
   // parameter s of the point on the line origin + s * axis that is closest to the ray under the mouse
   // null if the line and the ray are nearly parallel
   private alongAxis(e: PointerEvent, origin: Point3, axis: number): number | null {
-    const r = this.canvas.getBoundingClientRect();
-    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-    const ny = 1 - ((e.clientY - r.top) / r.height) * 2;
-    const inv = mat4.inverse(this.viewProjection());
-    const near = vec3.transformMat4([nx, ny, 0], inv); // depth 0 = near plane in WebGPU
-    const far = vec3.transformMat4([nx, ny, 1], inv);
-    const dir = vec3.normalize(vec3.subtract(far, near));
-
-    const a = AXES[axis];
-    const b = vec3.dot(a, dir);
-    const denom = 1 - b * b; // both directions have length 1
-    if (denom < 1e-3) return null;
-    const w = vec3.subtract(origin, near);
-    return (b * vec3.dot(dir, w) - vec3.dot(a, w)) / denom;
+    return alongAxis(mouseRay(e, this.canvas, this.viewProjection()), origin, axis);
   }
+}
+
+// ---------------------------------------------------------
+// Screen geometry, shared with the Surface points (surfacePointDrag.ts)
+// ---------------------------------------------------------
+
+// position on the canvas in CSS pixels and depth (0 = near), or null if the point is behind the camera
+export function toScreen(m: Mat4, r: DOMRect, p: Point3): [number, number, number] | null {
+  const cx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+  const cy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+  const cz = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+  const cw = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+  if (cw <= 0) return null;
+  return [(cx / cw * 0.5 + 0.5) * r.width, (0.5 - cy / cw * 0.5) * r.height, cz / cw];
+}
+
+// the ray under the mouse: a point on the near plane and a unit direction
+export function mouseRay(e: PointerEvent, canvas: HTMLCanvasElement, m: Mat4): { near: Point3; dir: Point3 } {
+  const r = canvas.getBoundingClientRect();
+  const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+  const ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+  const inv = mat4.inverse(m);
+  const near = vec3.transformMat4([nx, ny, 0], inv); // depth 0 = near plane in WebGPU
+  const far = vec3.transformMat4([nx, ny, 1], inv);
+  return { near: [near[0], near[1], near[2]], dir: [...vec3.normalize(vec3.subtract(far, near))] as Point3 };
+}
+
+// parameter s of the point on the line origin + s * axis that is closest to the ray
+// null if the line and the ray are nearly parallel
+export function alongAxis(ray: { near: Point3; dir: Point3 }, origin: Point3, axis: number): number | null {
+  const { near, dir } = ray;
+  const a = AXES[axis];
+  const b = vec3.dot(a, dir);
+  const denom = 1 - b * b; // both directions have length 1
+  if (denom < 1e-3) return null;
+  const w = vec3.subtract(origin, near);
+  return (b * vec3.dot(dir, w) - vec3.dot(a, w)) / denom;
+}
+
+// arrow at origin under the mouse (0 = x, 1 = y, 2 = z), or -1
+export function pickArrow(mouse: [number, number], screen: (p: Point3) => [number, number, number] | null, o: Point3, length: number): number {
+  const [mx, my] = mouse;
+  let best = -1;
+  let bestDist = ARROW_RADIUS_PX;
+  for (let axis = 0; axis < 3; axis++) {
+    const a = AXES[axis];
+    // the first quarter is left out: there the three arrows meet and the point sits
+    const from = screen([o[0] + a[0] * length * 0.25, o[1] + a[1] * length * 0.25, o[2] + a[2] * length * 0.25]);
+    const to = screen([o[0] + a[0] * length, o[1] + a[1] * length, o[2] + a[2] * length]);
+    if (!from || !to) continue;
+    // distance from the mouse to the segment from-to
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((mx - from[0]) * dx + (my - from[1]) * dy) / len2)) : 0;
+    const d = Math.hypot(from[0] + t * dx - mx, from[1] + t * dy - my);
+    if (d < bestDist) {
+      bestDist = d;
+      best = axis;
+    }
+  }
+  return best;
 }

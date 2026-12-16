@@ -15,6 +15,6 @@ export function ghostFade(now: number, endedAt: number | undefined): number {
   return GHOST_FULL * (1 - t * t * (3 - 2 * t)); // smooth fade
 }
 
-// which changes leave a ghost: moving points and changing weights. Knot insertion, Reset, undo and redo
+// which changes leave a ghost: moving points (directly or through a Surface point) and changing weights. Knot insertion, Reset, undo and redo
 // don't; they replace the surface or its Layout, and a ghost of the old one would only confuse
-export const leavesGhost = (kind: string) => kind === 'drag' || kind === 'weight';
+export const leavesGhost = (kind: string) => kind === 'drag' || kind === 'surface-drag' || kind === 'weight';

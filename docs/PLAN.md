@@ -34,6 +34,11 @@ The following changes are agreed and implemented.
 - **Interactive theory (implemented, #60):** Show → Influence shades the selected point's region (#28); the Shape
   tab gives its region and share R in S(u, v); Explore lists the control points that make up S(u, v) (click to
   select) and offers Star-free "Predict, then try" questions checked against the learner's own surface.
+- **Surface points (implemented, #61–#63):** in Explore, a click on the surface places a Surface point and moves the
+  pink dot there. Dragging its arrows changes the control points by the smallest change that moves it along
+  (ΔP = Aᵀ(AAᵀ)⁻¹D with A the shares R at each Surface point), or only the weights (damped Gauss–Newton) in a Level
+  without point moves. Unselected Surface points stay fixed, and Explore explains each drag: which points or
+  weights changed and how far the fixed points drifted.
 - **Random starts (implemented):** vary the shape-library Levels' starts independently in three dimensions,
   keeping the starting RMS within 20% of the original start's RMS,
   retaining Layout, weights, seams and intended difficulty. Keep teaching Levels' starts fixed. A new

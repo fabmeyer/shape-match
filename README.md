@@ -30,7 +30,11 @@ why; it never shows the Target's values and does not reduce Stars. **Show → In
 selected control point changes (cyan, strongest where it pulls hardest).
 The side panel has three tabs: **Task** (Match, Hand in, Explain), **Shape** (selected points with their region
 and share in S(u, v), weights, knots, Reset points) and **Explore** (the parameter, partition and formula views,
-the control points that make up S(u, v), and Star-free "Predict, then try" questions checked on your surface). While control points are selected, a
+the control points that make up S(u, v), Surface points, and Star-free "Predict, then try" questions checked on your surface).
+While Explore is open, click the surface to place a **Surface point** (Shift+click: add it to the selection, Delete: remove
+the selected ones) and drag its arrows to shape the surface right there: the control points make the smallest change that
+moves it along (in a weights-only Level the weights change instead), the other Surface points stay fixed, and Explore
+explains what changed. While control points are selected, a
 context bar next to them shows their name and weight; drag its dotted grip to move it out of the way. There are no editing modes: drag on empty space to rotate,
 right-drag or Ctrl+drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
 several, drag an arrow to move the selection. Undo: Ctrl+Z, Redo: Ctrl+Y.
@@ -168,6 +172,7 @@ are imported with `?raw`.
 | `src/debugLog.ts` | Event log and debug report |
 | `src/shapeChecks.ts` | Checks for the shape library (also run by `npm test`) |
 | `src/pointDrag.ts`, `src/arcball.ts` | Picking and dragging control points, the camera |
+| `src/surfacePoints.ts`, `src/surfacePointDrag.ts` | Surface points in Explore: picking on the surface, the position and weight solves, dragging |
 | `src/paramSpace.ts`, `src/partition.ts`, `src/mathPanel.ts`, `src/walkers.ts` | The side panel views |
 | `*.test.ts`, `*.gpu.test.ts` | Tests in Node and in headless Chromium with WebGPU |
 

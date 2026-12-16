@@ -23,6 +23,7 @@ describe('the ghost of the surface before a change', () => {
   it('comes from moving points and changing weights only', () => {
     expect(leavesGhost('drag')).toBe(true);
     expect(leavesGhost('weight')).toBe(true);
+    expect(leavesGhost('surface-drag')).toBe(true);
     for (const kind of ['knot', 'reset', 'snap to solution']) expect(leavesGhost(kind)).toBe(false);
   });
 });

@@ -92,6 +92,10 @@ _Avoid_: Support view, heat
 A "predict, then try" question in Explore about the theory, checked against the learner's own surface. It gives no Stars and is not part of a Hand-in.
 _Avoid_: Challenge, quiz
 
+**Surface point**:
+A point S(u, v) on the Learner surface that the learner places in Explore and drags to shape the surface directly. The game works out the smallest change of the control points that moves it there; where only weights may change, it changes weights instead and gets as close as weights allow. Surface points that are not being dragged stay where they are.
+_Avoid_: Handle, pin, anchor
+
 **Tutorial**:
 The guided first Level, taught in large lessons and hands-on steps. A new player must finish it, meaning a Hand-in of Level 1 that Passed, before the Board unlocks. Players who already have a Best are only offered it.
 _Avoid_: Onboarding, intro

@@ -45,6 +45,8 @@ import curvesCode from './shaders/curves.wgsl?raw';
 import { start3DConfetti } from './confetti.ts';
 import { TriangleBurst } from './triangleBurst.ts';
 import { dismissMenusOutside } from './menuDismiss.ts';
+import { MAX_SURFACE_POINTS, SurfacePointDragger } from './surfacePointDrag.ts';
+import { explainDrag } from './surfacePoints.ts';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
@@ -267,6 +269,7 @@ const FLAG_SELECTED = 1;
 const FLAG_ACTIVE = 2;
 const FLAG_MARKER = 4;
 const FLAG_EXPLAIN = 32;
+const FLAG_SURFACE = 64;
 
 // the surface point S(u, v) of the parameter space view, drawn like a control point
 const markerData = new Float32Array(4);
@@ -287,6 +290,28 @@ const markerBindGroup = device.createBindGroup({
     { binding: 0, resource: { buffer: cameraBuffer } },
     { binding: 1, resource: { buffer: markerBuffer } },
     { binding: 2, resource: { buffer: markerFlagBuffer } },
+  ],
+});
+
+// the Surface points of Explore (surfacePointDrag.ts), drawn like control points too
+const surfaceMarkerData = new Float32Array(MAX_SURFACE_POINTS * 4);
+const surfaceMarkerFlags = new Uint32Array(MAX_SURFACE_POINTS);
+const surfaceMarkerBuffer = device.createBuffer({
+  label: 'surface points',
+  size: surfaceMarkerData.byteLength,
+  usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+});
+const surfaceFlagBuffer = device.createBuffer({
+  label: 'surface point flags',
+  size: surfaceMarkerFlags.byteLength,
+  usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+});
+const surfaceMarkerBindGroup = device.createBindGroup({
+  layout: pointsPipeline.getBindGroupLayout(0),
+  entries: [
+    { binding: 0, resource: { buffer: cameraBuffer } },
+    { binding: 1, resource: { buffer: surfaceMarkerBuffer } },
+    { binding: 2, resource: { buffer: surfaceFlagBuffer } },
   ],
 });
 
@@ -320,6 +345,20 @@ const gizmoBindGroup = device.createBindGroup({
   entries: [
     { binding: 0, resource: { buffer: cameraBuffer } },
     { binding: 1, resource: { buffer: gizmoBuffer } },
+  ],
+});
+
+// the arrows at the selected Surface points: a second Gizmo, since both selections can have arrows
+const surfaceGizmoBuffer = device.createBuffer({
+  label: 'surface gizmo',
+  size: gizmoData.byteLength,
+  usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+});
+const surfaceGizmoBindGroup = device.createBindGroup({
+  layout: gizmoPipeline.getBindGroupLayout(0),
+  entries: [
+    { binding: 0, resource: { buffer: cameraBuffer } },
+    { binding: 1, resource: { buffer: surfaceGizmoBuffer } },
   ],
 });
 
@@ -654,6 +693,52 @@ const dragger = new PointDragger(canvas, camera, net, {
 });
 const paramView = new ParamSpaceView(document.getElementById('uvCanvas') as HTMLCanvasElement, net, uvChanged);
 
+// Explore: Surface points, clicked on the surface and dragged with arrows; the pink dot follows the selected one
+const surfaceInfo = document.getElementById('surfaceInfo') as HTMLElement;
+const surfaceExplain = document.getElementById('surfaceExplain') as HTMLElement;
+const surfaceRemove = document.getElementById('surfaceRemove') as HTMLButtonElement;
+const surfaceDragger = new SurfacePointDragger(canvas, camera, net, dragger, {
+  onChange: () => {
+    const uv = surfaceDragger.current();
+    if (uv) {
+      paramView.u = uv.u;
+      paramView.v = uv.v;
+      uvChanged();
+    }
+    surfaceExplain.textContent = '';
+    updateSurfacePoints();
+  },
+  onBeginEdit: () => beginEdit('surface-drag', { surfacePoints: surfaceDragger.points.length, weights: surfaceDragger.weights }),
+  onEdit: (result, start, fixed) => {
+    pointsChanged();
+    surfaceExplain.textContent = explainDrag(net, result, surfaceDragger.weights ? 'weights' : 'positions', start, fixed);
+  },
+});
+dragger.other = surfaceDragger;
+surfaceRemove.addEventListener('click', () => surfaceDragger.removeAll());
+
+// the markers, their dots in the parameter space and the panel text; after every change of the surface too
+function updateSurfacePoints() {
+  const positions = surfaceDragger.positions();
+  positions.forEach((p, i) => {
+    surfaceMarkerData.set([...p, 1], i * 4);
+    surfaceMarkerFlags[i] = FLAG_SURFACE | (surfaceDragger.selected.has(i) ? FLAG_SELECTED : 0);
+  });
+  if (positions.length > 0) {
+    device.queue.writeBuffer(surfaceMarkerBuffer, 0, surfaceMarkerData, 0, positions.length * 4);
+    device.queue.writeBuffer(surfaceFlagBuffer, 0, surfaceMarkerFlags, 0, positions.length);
+  }
+  paramView.marks = surfaceDragger.points;
+  paramView.draw();
+  const n = positions.length, selected = surfaceDragger.selected.size;
+  surfaceRemove.disabled = n === 0;
+  const changes = surfaceDragger.weights ? 'the weights of its control points change' : 'its control points move';
+  surfaceInfo.textContent = n === 0
+    ? 'Click the surface to place a Surface point.'
+    : `${n} Surface point${n === 1 ? '' : 's'}, ${selected} selected. Drag an arrow: ${changes} so it follows; `
+      + `the other Surface points stay fixed.`;
+}
+
 // Explore: the control points that make up S(u, v), with their shares; a row selects its point
 const contribPanel = document.getElementById('contribPanel') as HTMLDetailsElement;
 const contribList = document.getElementById('contribList') as HTMLOListElement;
@@ -812,6 +897,7 @@ function updateMath() {
   if (contribPanel.open && exploreVisible()) updateContributions();
   updateInfluenceInfo();
   if (showWalkers) uploadWalkers();
+  updateSurfacePoints();
 }
 
 // the walkers depend on the control points and on (u, v), so they are rebuilt with the math
@@ -987,7 +1073,11 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     redo();
   }
-  if (e.key === 'Escape') dragger.clear();
+  if (e.key === 'Escape') {
+    dragger.clear();
+    surfaceDragger.clearSelection();
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !(e.target instanceof HTMLInputElement)) surfaceDragger.removeSelected();
 });
 
 // ---------------------------------------------------------
@@ -1213,6 +1303,9 @@ function setLearner(next: ControlNet, keepHistory = false) {
   updateHistoryButtons();
   dragger.net = net;
   dragger.selected.clear();
+  surfaceDragger.net = net;
+  // the Surface points belong to the Level; inside it they keep their (u, v) when the Layout changes
+  if (!keepHistory) surfaceDragger.removeAll();
   paramView.net = net;
   paramView.draw();
   partitionU.setBasis(net.countU, net.p, net.knotsU);
@@ -1238,6 +1331,7 @@ function loadTask(next: Task) {
   document.getElementById('seedStatus')!.hidden = true;
   taskPanel.setTask(task.title, task.text, toolsText(task.tools));
   dragger.allowMove = task.tools.movePoints;
+  surfaceDragger.weights = !task.tools.movePoints;
   knotPanel.hidden = !task.tools.knotInsertion;
   knotStatus.textContent = '';
 
@@ -1343,7 +1437,7 @@ if (requested) {
 // belongs to the point dragger; any other left drag rotates; Ctrl-drag and right or middle drag move the view
 camera.gesture = (e) => {
   if (isMoveGesture(e)) return 'move';
-  return dragger.claims(e) ? null : 'rotate';
+  return dragger.claims(e) || surfaceDragger.claims(e) ? null : 'rotate';
 };
 dragger.enabled = showPoints;
 
@@ -1462,7 +1556,11 @@ function exploreVisible(): boolean {
   return panelTabs.active === 'explore';
 }
 panelTabs.onShow = (tab) => {
-  if (tab !== 'explore') return;
+  surfaceDragger.enabled = tab === 'explore'; // Surface points only while Explore is open
+  if (tab !== 'explore') {
+    surfaceDragger.clearSelection();
+    return;
+  }
   paramView.draw(); // the canvases had no size while the tab was hidden
   updateMath();
 };
@@ -1549,6 +1647,12 @@ function frame() {
     gizmoInts[4] = gizmo.axis;
     device.queue.writeBuffer(gizmoBuffer, 0, gizmoData);
   }
+  const surfaceGizmo = surfaceDragger.gizmo();
+  if (surfaceGizmo) {
+    gizmoFloats.set([...surfaceGizmo.origin, surfaceGizmo.length]);
+    gizmoInts[4] = surfaceGizmo.axis;
+    device.queue.writeBuffer(surfaceGizmoBuffer, 0, gizmoData);
+  }
 
   // the Hand-in animation: only the model matrices move; points, arrows and helpers are hidden meanwhile
   let ghostTarget = false;
@@ -1578,7 +1682,7 @@ function frame() {
   // the ghost: fully visible while the change goes on (dragging, or a weight being set), then it fades out
   const beforeGpu = before!;
   if (ghostTaken) {
-    if (dragger.dragging || weightEditing) ghostEndedAt = undefined;
+    if (dragger.dragging || surfaceDragger.dragging || weightEditing) ghostEndedAt = undefined;
     else ghostEndedAt ??= now;
     const fade = ghostFade(now, ghostEndedAt);
     if (fade === 0) ghostTaken = false;
@@ -1658,10 +1762,20 @@ function frame() {
     pass.draw(6, 1);
   }
 
+  if (helpers && surfaceDragger.enabled && surfaceDragger.points.length > 0) {
+    pass.setBindGroup(0, surfaceMarkerBindGroup);
+    pass.draw(6, surfaceDragger.points.length);
+  }
+
   if (helpers && gizmo) {
     pass.setPipeline(gizmoPipeline);
     pass.setBindGroup(0, gizmoBindGroup);
     pass.draw(9, 6); // gizmo.wgsl: three dark outlines, then the three arrows
+  }
+  if (helpers && surfaceGizmo) {
+    pass.setPipeline(gizmoPipeline);
+    pass.setBindGroup(0, surfaceGizmoBindGroup);
+    pass.draw(9, 6);
   }
 
   if (explode) matchShow?.explosion?.draw(pass);

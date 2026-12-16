@@ -262,7 +262,7 @@ leaderboard is empty, and everyone must sign up again. Browsers discard their
 cached progress because the new profiles have a new generation. This cannot be
 undone except from a backup.
 
-Prerequisites: Node.js 22.18 or later, `npm --prefix api ci`, and the Azure CLI
+Prerequisites: Node.js 22.18 or later (`nvm use` picks the repo's `.nvmrc`), `npm --prefix api ci`, and the Azure CLI
 signed in (`az login`) with rights to read the Function's app settings and change
 the data account's network rules. Your login also needs data access to the tables,
 which the deployment does not grant to people:

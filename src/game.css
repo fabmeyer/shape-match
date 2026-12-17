@@ -214,7 +214,9 @@
 @media (max-width: 700px) {
   .tutorial { max-height: 40vh; }
 }
-.tutorial-formula { font-family: 'STIX Two Math', 'Cambria Math', serif; font-size: 17px; text-align: center; color: #f2c46e; }
+.tutorial-formula { margin: 14px 0 4px; text-align: center; color: #f2c46e; overflow-x: auto; }
+.tutorial-formula math { font-family: 'STIX Two Math', 'Cambria Math', math; font-size: 21px; }
+.tutorial-formula mfrac { padding: 0 2px; }
 .tutorial-readout { color: #9aa0aa; font-size: 13px; text-align: center; }
 .tutorial-note { color: #f2c46e; }
 .tutorial canvas.partition { width: 100%; height: 150px; display: block; touch-action: none; cursor: ew-resize; }

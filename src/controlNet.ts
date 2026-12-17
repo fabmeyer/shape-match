@@ -8,8 +8,15 @@ export interface ControlNet {
   points: Float32Array; // (w*x, w*y, w*z, w), index j * countU + i
 }
 
+// the weight sliders and Explain stay in 0.1 … 5; a typed weight may go further (only ratios of weights matter,
+// and the cap keeps the GPU's 32-bit sums precise)
 export const WEIGHT_MIN = 0.1;
 export const WEIGHT_MAX = 5;
+export const TYPED_WEIGHT_MIN = 0.01;
+export const TYPED_WEIGHT_MAX = 100;
+
+// a weight a slider can show: inside the slider range
+export const onSlider = (w: number) => w >= WEIGHT_MIN - 1e-9 && w <= WEIGHT_MAX + 1e-9;
 
 export function clampedUniformKnots(count: number, degree: number): number[] {
   const last = count + degree; // index of the last knot

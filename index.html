@@ -105,7 +105,7 @@
 
     /* context bar next to the selection; main.ts positions it every frame */
     #contextBar {
-      position: fixed; z-index: 4; display: flex; align-items: center; gap: 8px;
+      position: fixed; z-index: 4; display: flex; flex-direction: column; align-items: stretch; gap: 4px;
       padding: 5px 6px 5px 4px; border: 1px solid #4a4f5c; border-radius: 10px;
       background: rgba(30, 32, 39, 0.96); box-shadow: 0 6px 18px #0009; color: #e6e8ec; font-size: 13px;
     }
@@ -122,10 +122,20 @@
     .ctx-grip:hover { background: #2a2e38; }
     .ctx-grip:hover::before { filter: brightness(1.4); }
     #contextBar.dragging, #contextBar.dragging .ctx-grip { cursor: grabbing; }
+    .ctx-row { display: flex; align-items: center; gap: 8px; }
     #ctxName { font-weight: 600; white-space: nowrap; }
+    /* the weight slider, below the first row; ticks at 0.1, 1 and 5 (exponential, so 1 sits at 59 %) */
+    .ctx-slider { padding: 0 2px 1px 22px; }
+    .ctx-slider[hidden] { display: none; }
+    .ctx-slider input[type="range"] { display: block; width: 100%; margin: 0; accent-color: #8ab4f8; cursor: pointer; }
+    .ctx-ticks { position: relative; height: 12px; margin: 0 7px; font-size: 10px; color: #8a90a0; }
+    .ctx-ticks span { position: absolute; transform: translateX(-50%); }
+    .ctx-note { margin-top: 2px; font-size: 11.5px; color: #f2c46e; }
+    .ctx-note[hidden] { display: none; }
+    #ctxWeight.beyond-slider, #weightNumber.beyond-slider { border-color: #f2c46e; } /* a typed weight beyond the sliders */
     .ctx-weight { display: inline-flex; align-items: center; gap: 6px; color: #c9ccd3; }
     .ctx-weight[hidden] { display: none; }
-    .ctx-weight input {
+    .ctx-weight input[type="number"] {
       width: 4.8em; padding: 3px 5px; background: #111318; color: inherit;
       border: 1px solid #3a3f4b; border-radius: 6px; font: inherit;
     }
@@ -467,7 +477,8 @@
       <label class="row">
         Weight w
         <input id="weight" type="range" min="-2.303" max="1.609" step="0.001" value="0" disabled title="Exponential: log(w), from 0.1 to 5">
-        <input id="weightNumber" type="number" min="0.1" max="5" step="0.001" value="1" disabled aria-label="Weight">
+        <input id="weightNumber" type="number" min="0.01" max="100" step="0.001" value="1" disabled aria-label="Weight"
+          title="Type any weight from 0.01 to 100; the slider covers 0.1 to 5">
       </label>
       <p><button id="reset" class="panel-button" type="button" title="Put all control points back to the start (Undo brings them back)">Reset points</button></p>
     </section>
@@ -672,13 +683,22 @@
 
   <!-- context bar (main.ts): next to the selected control points, only while some are selected -->
   <div id="contextBar" role="toolbar" aria-label="Selected control points" hidden>
-    <span id="ctxGrip" class="ctx-grip" title="Drag to move this bar" aria-hidden="true"></span>
-    <span id="ctxName"></span>
-    <label id="ctxWeightLabel" class="ctx-weight">w
-      <input id="ctxWeight" type="number" min="0.1" max="5" step="0.001" aria-label="Weight of the selected points">
-    </label>
-    <button id="ctxShape" type="button" title="Open the Shape tab: weights, knots, reset">More</button>
-    <button id="ctxClear" type="button" class="ctx-close" title="Clear the selection (Esc)" aria-label="Clear the selection">×</button>
+    <div class="ctx-row">
+      <span id="ctxGrip" class="ctx-grip" title="Drag to move this bar" aria-hidden="true"></span>
+      <span id="ctxName"></span>
+      <label id="ctxWeightLabel" class="ctx-weight">w
+        <input id="ctxWeight" type="number" min="0.01" max="100" step="0.001" aria-label="Weight of the selected points"
+          title="Type any weight from 0.01 to 100; the slider below covers 0.1 to 5">
+      </label>
+      <button id="ctxShape" type="button" title="Open the Shape tab: weights, knots, reset">More</button>
+      <button id="ctxClear" type="button" class="ctx-close" title="Clear the selection (Esc)" aria-label="Clear the selection">×</button>
+    </div>
+    <div id="ctxWeightSliderRow" class="ctx-slider">
+      <input id="ctxWeightSlider" type="range" min="-2.303" max="1.609" step="0.001" value="0"
+        title="Exponential: log(w), from 0.1 to 5" aria-label="Weight of the selected points, slider from 0.1 to 5">
+      <div class="ctx-ticks" aria-hidden="true"><span style="left: 0%">0.1</span><span id="ctxTickOne">1</span><span style="left: 100%">5</span></div>
+      <div id="ctxWeightNote" class="ctx-note" role="status" hidden></div>
+    </div>
   </div>
 
   <!-- what the mouse does: there are no modes (pointDrag.ts) -->
@@ -754,7 +774,7 @@
     <p id="tutorialProgress" class="tutorial-progress"></p>
     <h2 id="tutorialTitle"></h2>
     <p id="tutorialText"></p>
-    <p id="tutorialFormula" class="tutorial-formula" hidden></p>
+    <div id="tutorialFormula" class="tutorial-formula" hidden></div>
     <div id="tutorialBasis" hidden>
       <canvas id="tutorialBasisPlot" class="partition"></canvas>
       <p id="tutorialBasisSum" class="tutorial-readout"></p>

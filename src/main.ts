@@ -1,7 +1,7 @@
 import { quat } from 'wgpu-matrix';
 import { initWebGPU } from './webgpu-init.ts';
 import { ArcballCamera, isMoveGesture, VIEW_LABELS, type ViewName } from './arcball.ts';
-import { getPoint, getWeight, setWeight, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './controlNet.ts';
+import { getPoint, getWeight, onSlider, setWeight, TYPED_WEIGHT_MAX, TYPED_WEIGHT_MIN, WEIGHT_MAX, WEIGHT_MIN, type ControlNet } from './controlNet.ts';
 import { PointDragger } from './pointDrag.ts';
 import { History } from './history.ts';
 import { insertKnot, knotInsertionProblem, multiplicityAfter, type Direction } from './knotInsertion.ts';
@@ -43,6 +43,7 @@ import gizmoCode from './shaders/gizmo.wgsl?raw';
 import curvesCode from './shaders/curves.wgsl?raw';
 import { start3DConfetti } from './confetti.ts';
 import { TriangleBurst } from './triangleBurst.ts';
+import { dismissMenusOutside } from './menuDismiss.ts';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
@@ -546,6 +547,9 @@ const weightNumber = document.getElementById('weightNumber') as HTMLInputElement
 const contextBar = document.getElementById('contextBar') as HTMLElement;
 const ctxName = document.getElementById('ctxName') as HTMLElement;
 const ctxWeight = document.getElementById('ctxWeight') as HTMLInputElement;
+const ctxWeightSlider = document.getElementById('ctxWeightSlider') as HTMLInputElement;
+const ctxWeightSliderRow = document.getElementById('ctxWeightSliderRow') as HTMLElement;
+const ctxWeightNote = document.getElementById('ctxWeightNote') as HTMLElement;
 const ctxWeightLabel = document.getElementById('ctxWeightLabel') as HTMLElement;
 document.getElementById('ctxClear')!.addEventListener('click', () => dragger.clear());
 document.getElementById('ctxShape')!.addEventListener('click', () => panelTabs.show('shape'));
@@ -559,12 +563,12 @@ function updateContextBar(selected: number[]) {
   } else {
     ctxName.textContent = `${selected.length} points`;
   }
-  ctxWeightLabel.hidden = !task.tools.weights;
+  ctxWeightLabel.hidden = ctxWeightSliderRow.hidden = !task.tools.weights;
 }
 
 // where the bar goes: above and to the right of the selection's centre, kept inside the 3D view;
 // the grip (index.html .ctx-grip) moves it, and it keeps that place next to the selection while the view moves
-const CONTEXT_OFFSET = { x: 24, y: -56 };
+const CONTEXT_OFFSET = { x: 24, y: -90 }; // the bar's bottom stays about 18 px above the selection, clear of the arrows
 const contextOffset = { ...CONTEXT_OFFSET };
 let contextAnchor: [number, number] | null = null;
 let gripDrag: { pointerId: number; x: number; y: number; left: number; top: number } | null = null;
@@ -932,6 +936,9 @@ document.getElementById('snapSolution')!.addEventListener('click', () => {
 undoButton.addEventListener('click', undo);
 redoButton.addEventListener('click', redo);
 document.getElementById('reset')!.addEventListener('click', resetPoints);
+// the Show menu closes on a press outside it and on Escape (#14)
+dismissMenusOutside([...document.querySelectorAll<HTMLDetailsElement>('details.toolbar-menu')]);
+
 window.addEventListener('keydown', (e) => {
   const typing = e.target instanceof HTMLInputElement && e.target.type === 'number'; // Ctrl+Z undoes typing there
   if (matchShow) return; // the Hand-in animation is running
@@ -954,9 +961,19 @@ window.addEventListener('keydown', (e) => {
 
 // the slider is exponential (as in Shene's curve tool): it moves log(w), so the range 0.1 ... 1 gets as
 // much room as 1 ... 5 and small weights like √2/2 can be set precisely; the number field stays linear
-weightSlider.min = String(Math.log(WEIGHT_MIN));
-weightSlider.max = String(Math.log(WEIGHT_MAX));
-weightSlider.step = '0.001';
+for (const slider of [weightSlider, ctxWeightSlider]) {
+  slider.min = String(Math.log(WEIGHT_MIN));
+  slider.max = String(Math.log(WEIGHT_MAX));
+  slider.step = '0.001';
+}
+// a typed weight may go beyond the sliders (controlNet.ts)
+for (const field of [weightNumber, ctxWeight]) {
+  field.min = String(TYPED_WEIGHT_MIN);
+  field.max = String(TYPED_WEIGHT_MAX);
+}
+// the tick "1" under the context bar's slider, where log(1) = 0 lies between log(0.1) and log(5)
+(document.getElementById('ctxTickOne') as HTMLElement).style.left =
+  `${(100 * -Math.log(WEIGHT_MIN) / (Math.log(WEIGHT_MAX) - Math.log(WEIGHT_MIN))).toFixed(1)}%`;
 const sliderValue = (w: number) => String(Math.log(w));
 
 // the Influence view: where the one selected control point changes the surface (local support)
@@ -994,6 +1011,7 @@ function updateWeightPanel() {
       : 'Switch Points on to pick control points.';
     weightSlider.value = sliderValue(1);
     weightNumber.value = '';
+    markBeyondSlider(1);
     return;
   }
   updateContextBar(selected);
@@ -1006,28 +1024,43 @@ function updateWeightPanel() {
     const same = weights.every((w) => Math.abs(w - weights[0]) < 1e-6);
     selectionInfo.textContent = `${selected.length} points selected` + (same ? '' : ', with different weights');
   }
-  weightSlider.value = sliderValue(weights[0]);
+  weightSlider.value = ctxWeightSlider.value = sliderValue(weights[0]);
   if (document.activeElement !== weightNumber) weightNumber.value = weights[0].toFixed(3); // don't overwrite while typing
   if (document.activeElement !== ctxWeight) ctxWeight.value = weights[0].toFixed(3);
+  markBeyondSlider(weights[0]);
+}
+
+// a typed weight outside 0.1 … 5: the sliders stay at their end, the fields get a yellow frame and the bar a note
+function markBeyondSlider(w: number) {
+  const beyond = !onSlider(w);
+  for (const field of [weightNumber, ctxWeight]) field.classList.toggle('beyond-slider', beyond);
+  ctxWeightNote.hidden = !beyond;
+  ctxWeightNote.textContent = !beyond ? ''
+    : `${+w.toFixed(3)} is ${w > WEIGHT_MAX ? `above the slider (up to ${WEIGHT_MAX})` : `below the slider (from ${WEIGHT_MIN})`}`;
 }
 
 // one drag of the slider (or one edit of the number) is one undo step
 let weightEditing = false;
-function setWeights(value: number) {
-  if (!Number.isFinite(value) || !task.tools.weights) return;
+// typed: from a number field, which may go beyond the sliders' 0.1 … 5
+function setWeights(value: number, typed = false) {
+  if (!Number.isFinite(value) || value <= 0 || !task.tools.weights) return;
   if (!weightEditing) {
     beginEdit('weight', { points: [...visibleSelection()], w: value });
     weightEditing = true;
   }
-  const w = Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, value));
+  const w = typed
+    ? Math.min(TYPED_WEIGHT_MAX, Math.max(TYPED_WEIGHT_MIN, value))
+    : Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, value));
   for (const k of visibleSelection()) setWeight(net, k, w);
   pointsChanged();
 }
 
-weightSlider.addEventListener('input', () => setWeights(Math.exp(Number(weightSlider.value))));
-weightNumber.addEventListener('input', () => setWeights(Number(weightNumber.value)));
-ctxWeight.addEventListener('input', () => setWeights(Number(ctxWeight.value)));
-for (const input of [weightSlider, weightNumber, ctxWeight]) {
+for (const slider of [weightSlider, ctxWeightSlider]) {
+  slider.addEventListener('input', () => setWeights(Math.exp(Number(slider.value))));
+}
+weightNumber.addEventListener('input', () => setWeights(Number(weightNumber.value), true));
+ctxWeight.addEventListener('input', () => setWeights(Number(ctxWeight.value), true));
+for (const input of [weightSlider, weightNumber, ctxWeightSlider, ctxWeight]) {
   input.addEventListener('change', () => {
     weightEditing = false;
     updateWeightPanel();

@@ -1,6 +1,7 @@
 // the Tutorial (GLOSSARY): the guided Level 1, in large lessons (a modal box over the Workbench) and hands-on
 // steps (a small box beside the 3D view). A new player must finish it, a Hand-in of Level 1 that Passed, before
 // the Board opens (game.ts); players who already solved a Level are only offered it and may skip it
+import { setTextWithSubscripts } from './mathText.ts';
 import { basisFuns, findSpan } from './nurbs.ts';
 import { PartitionView } from './partition.ts';
 import type { ProgressStorage } from './progress.ts';
@@ -15,9 +16,28 @@ export interface TutorialStep {
   lesson?: boolean;  // a theory lesson: large and modal; the others are done on the Workbench
   action?: TutorialAction;
   visual?: Visual;
-  formula?: string;
+  formula?: string;  // MathML, shown below the text (FORMULAS)
   tab?: Tab;         // the side panel tab the step talks about
 }
+
+// the lessons' formulas in MathML, written like the Formulas panel (index.html), so Chrome typesets them
+const mo = (op: string) => `<mo>${op}</mo>`;
+const idx = (...names: string[]) => `<mrow>${names.map((n) => `<mi>${n}</mi>`).join('<mo>,</mo>')}</mrow>`;
+const sub = (base: string, ...names: string[]) => `<msub><mi>${base}</mi>${idx(...names)}</msub>`;
+const args = (...names: string[]) => `<mo stretchy="false">(</mo>${names.map((n) => `<mi>${n}</mi>`).join('<mo>,</mo>')}<mo stretchy="false">)</mo>`;
+const sum = (...names: string[]) => `<munder><mo>∑</mo>${idx(...names)}</munder>`;
+const gap = '<mspace width="0.2em"></mspace>';
+const math = (body: string) => `<math display="block">${body}</math>`;
+
+export const FORMULAS = {
+  surface: math(`<mi>S</mi>${args('u', 'v')}${mo('=')}${sum('i', 'j')}${sub('R', 'i', 'j')}${args('u', 'v')}${gap}${sub('P', 'i', 'j')}`
+    + `<mo separator="true">,</mo><mspace width="1.5em"></mspace><mtext>with</mtext><mspace width="0.6em"></mspace>`
+    + `${sum('i', 'j')}${sub('R', 'i', 'j')}${args('u', 'v')}${mo('=')}<mn>1</mn>`),
+  share: math(`${sub('R', 'i', 'j')}${args('u', 'v')}${mo('=')}<mfrac>`
+    + `<mrow>${sub('N', 'i')}${args('u')}${gap}${sub('N', 'j')}${args('v')}${gap}${sub('w', 'i', 'j')}</mrow>`
+    + `<mrow>${sum('k', 'l')}${sub('N', 'k')}${args('u')}${gap}${sub('N', 'l')}${args('v')}${gap}${sub('w', 'k', 'l')}</mrow>`
+    + '</mfrac>'),
+};
 
 export const STEPS: TutorialStep[] = [
   { lesson: true, title: 'Welcome to Shape Match', text: 'Your job: shape the violet surface until it matches the orange Target. This guided Level 1 teaches you the controls and the maths behind them, step by step. It is a real Level, so your edits count. Finish it with a Hand-in that earns at least one Star, and the Board with all the other Levels opens.' },
@@ -26,11 +46,11 @@ export const STEPS: TutorialStep[] = [
   { title: 'Move a point', text: 'Drag one of the coloured arrows at the selected point (red x, green y, blue z). The surface follows, but only near the point.', action: 'move' },
   { title: 'Select several points', text: 'Hold Shift and click more points, or hold Shift and drag a rectangle around them. The arrows then move the whole group. Points on top of each other are picked together with a rectangle.', action: 'select-several' },
   {
-    lesson: true, title: 'A surface from a square', formula: 'S(u, v) = Σ R_ij(u, v) · P_ij,   with   Σ R_ij(u, v) = 1',
+    lesson: true, title: 'A surface from a square', formula: FORMULAS.surface,
     text: 'A NURBS surface (non-uniform rational B-spline) is a map from a square of parameters (u, v), each from 0 to 1, to points in space. Every surface point S(u, v) is a weighted average of the control points P_ij: each point gets a share R_ij(u, v), and the shares always add up to 1. That is why the surface stays close to its control points, and why moving one point pulls the surface towards it.',
   },
   {
-    lesson: true, visual: 'basis', title: 'Basis functions and partition of unity', formula: 'R_ij(u, v) = N_i(u) · N_j(v) · w_ij / Σ N_k(u) · N_l(v) · w_kl',
+    lesson: true, visual: 'basis', title: 'Basis functions and partition of unity', formula: FORMULAS.share,
     text: 'The shares come from basis functions: one curve N_i(u) per column of control points, one N_j(v) per row. These are the 6 cubic basis functions of Level 1 in u. Drag in the plot: at every u only 4 of them (the degree + 1) are not 0, and their values add up to exactly 1. This is the partition of unity. Outside its few knot spans a basis function is 0, so its control point has no influence there: local support.',
   },
   { tab: 'explore', title: 'Try it: what makes up S(u, v)', text: 'This is the Explore tab. Drag the pink dot in the Parameter space: the pink dot on your surface follows. The list "What makes up S(u, v)" shows the control points that reach it and their shares R; they always add up to 1.', action: 'uv' },
@@ -280,10 +300,10 @@ export class Tutorial {
     if (this.backdrop) this.backdrop.hidden = !step.lesson;
     this.progress.textContent = `Tutorial ${this.flow.index + 1} / ${this.flow.count}${step.lesson ? ' · Lesson' : ' · Your turn'}`;
     this.title.textContent = step.title;
-    this.text.textContent = step.text;
+    setTextWithSubscripts(this.text, step.text);
     if (this.formula) {
       this.formula.hidden = !step.formula;
-      this.formula.textContent = step.formula ?? '';
+      this.formula.innerHTML = step.formula ?? ''; // fixed MathML from FORMULAS, never user input
     }
     if (this.noteText) {
       this.noteText.hidden = !this.note;

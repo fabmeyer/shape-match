@@ -38,6 +38,20 @@ describe('Explanations', () => {
     if (e.kind === 'weight') expect(getWeight(learner, e.index) * e.factor).toBeLessThanOrEqual(5);
   });
 
+  it('suggests a weight inside the sliders when a typed weight is beyond them', () => {
+    const task = weightsLevel();
+    const learner = cloneNet(task.start);
+    for (let k = 0; k < learner.countU * learner.countV; k++) setWeight(learner, k, k % 2 ? 12 : 1);
+    const e = findExplanation(learner, task.target, task.tools);
+    expect(e.kind).toBe('weight');
+    if (e.kind === 'weight') {
+      const w = getWeight(learner, e.index) * e.factor;
+      expect(w).toBeGreaterThanOrEqual(0.1);
+      expect(w).toBeLessThanOrEqual(5);
+      expect(e.rmsAfter).toBeLessThan(e.rmsBefore);
+    }
+  });
+
   it('finds where a control point pulls hardest inside its region', () => {
     const net = level1().start;
     const corner = supportRegion(net, 0);

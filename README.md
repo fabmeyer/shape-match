@@ -51,8 +51,9 @@ npm run dev        # open http://localhost:5173 in Chrome or Edge
 npm run typecheck
 npm test           # vitest in Node: NURBS, sample positions, shapes, Tasks, Shape distance
 npm run test:gpu   # vitest in headless Chromium with WebGPU: GPU passes against the CPU reference
-node scripts/experiments.ts   # experiments E1 and E2 -> docs/experiments/, write-up in docs/EXPERIMENTS.md
-node scripts/experiments-e3e4.ts   # experiments E3 and E4 (about 25 minutes; E4_COUNT=3 for a quick trial)
+node scripts/experiments.ts        # experiments E1–E4 -> docs/experiments/ (about 30 minutes), write-up in docs/EXPERIMENTS.md
+node scripts/experiments.ts e1 e2  # only these; E4_COUNT=3 for a quick trial of E4, EXPERIMENTS_OUT=<folder> to write elsewhere
+node scripts/timing-report.ts      # tables and plot from the timing study's CSV files (see below)
 ```
 
 ### Online accounts and Azure
@@ -75,6 +76,27 @@ render grid, only when a net changes) and of the error pass (the Shape distance)
 both grids and the adapter name. The times come from timestamp queries (the optional `timestamp-query`
 feature); without it the panel says "not available". Chrome rounds timestamps to 0.1 ms unless started with
 `--enable-dawn-features=allow_unsafe_apis`.
+
+### Timing study
+
+`timing.html` is a developer page (plan §3.2), served by `npm run dev` at http://localhost:5173/timing.html and
+not part of the production build. It times the app's grader (nearest point, lined up) and the evaluate pass on
+Level 1 and the car at 32², 64² and 128² (100 runs each after 5 warm-up runs, in rounds so that heating affects all
+settings alike), and the same grader on the CPU at 32² (100 runs) and 64² (20 runs). With `timestamp-query` it
+splits the error pass into one compute pass per phase (tessellate, best fit, ICP, distance, reduce) and reads
+their GPU times; the result stays the same (`src/phaseTimer.gpu.test.ts`). The wall time covers the upload of the
+control points to the numbers on the CPU, the readback included.
+
+1. Plug the laptop in, set the Windows power mode to best performance, close other heavy tabs.
+2. Choose the GPU for the browser (Windows: Settings → System → Display → Graphics → the browser → High
+   performance or Power saving; restart the browser). Check the adapter line on the page; the GPU preference
+   menu there may be ignored.
+3. Press **Start** and keep the tab in front (about 10–20 minutes). Then **Download CSV**.
+4. Repeat for the other GPU. Put both CSV files into `docs/experiments/timing/` and run
+   `node scripts/timing-report.ts`, which writes `docs/experiments/timing.md` and `timing.svg`.
+
+The CPU part blocks the page while a run is on its way. If the GPU driver resets during a run, the page stops
+and keeps the runs recorded so far.
 
 ### Debug report
 
@@ -135,7 +157,9 @@ are imported with `?raw`.
 | `src/overlay.ts`, `src/targetPreview.ts` | Best-fit Target overlay and camera-synchronized preview |
 | `src/knotInsertion.ts` | Knot insertion in u or v (Boehm), with the rules for where a knot may go |
 | `src/gpuTimer.ts` | GPU time of a pass with timestamp queries, for the Performance panel |
-| `src/experiments.ts` | Experiments E1–E4 (Noise floor, moved control point, same shape in another form, ranking); run by `scripts/experiments.ts` (E1, E2) and `scripts/experiments-e3e4.ts` (E3, E4) |
+| `src/phaseTimer.ts` | GPU time of every phase of the error pass, for the timing study |
+| `src/timingStudy.ts`, `src/timingPage.ts`, `timing.html` | The timing study: schedule, statistics and CSV; the developer page that runs it |
+| `src/experiments.ts` | Experiments E1–E4 (Noise floor, moved control point, same shape in another form, ranking); run by `scripts/experiments.ts` |
 | `src/explain.ts` | The Explanation: the move or weight change that lowers the Shape distance most, and why |
 | `src/influence.ts` | A control point's region and share R in S(u, v) (Influence view, contributions) |
 | `src/practice.ts` | "Predict, then try" questions, checked against the learner's surface |

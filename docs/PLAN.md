@@ -1,6 +1,6 @@
 # Shape Match: plan after the proposal feedback
 
-Status 25.11.2026, before progress check 2 (26.11). Terms are defined in [GLOSSARY.md](../GLOSSARY.md), and the two key decisions are in [docs/adr](adr/).
+Status 17.12.2026, final presentation (first written 25.11.2026, before progress check 2). Terms are defined in [GLOSSARY.md](../GLOSSARY.md), and the two key decisions are in [docs/adr](adr/).
 
 ## Agreed next steps
 
@@ -60,31 +60,43 @@ The following changes are agreed and implemented.
   pass (render grid) and the live error pass are timed separately (`src/gpuTimer.ts`, mean of the last 30
   passes). A collapsible Performance section shows both, FPS, the render and error grid sample counts and the
   adapter name; without the feature it says "not available".
-- **Experiments E1 and E2 (done, #15):** `node scripts/experiments.ts`, write-up in [EXPERIMENTS.md](EXPERIMENTS.md).
+- **Experiments E1 and E2 (done, #15):** `node scripts/experiments.ts e1 e2`, write-up in [EXPERIMENTS.md](EXPERIMENTS.md).
   The Noise floor falls like h (point to point) and h² (point to triangle) as expected, and the distance grows
   linearly and monotonically with a moved control point.
+- **Experiments E3 and E4 (done):** `node scripts/experiments.ts e3 e4`, write-up in [EXPERIMENTS.md](EXPERIMENTS.md).
+  E3 as expected: the same shape in another form keeps a Shape distance of 10⁻⁸ or less, while the Parameter
+  comparison differs or cannot compare. E4 only partly: the rankings agree within one kind of mistake, not across
+  kinds, because a weight change moves the surface about 15 times less than a point move of the same size.
+- **Timing study (done, §3.2):** the developer page `timing.html` and `node scripts/timing-report.ts`, results in
+  [EXPERIMENTS.md](EXPERIMENTS.md) and [experiments/timing.md](experiments/timing.md). On an Intel Xe-LPG and an
+  NVIDIA RTX 500 Ada (one laptop) the app's error pass takes 50–60 ms and 22–28 ms at 64², 100–270 times faster
+  than the same grader in JavaScript. ICP is about 80 % of the GPU time. 256² was left out: the brute-force
+  nearest-triangle search already takes 215–293 ms at 128².
 - **Reference models (dropped, #7):** not built. Correctness rests on the lecture's worked example and the
   GPU-against-CPU tests of tessellation and the error pass.
-- **Azure deployment (approved, implementation in progress, #46):** public HTTPS,
-  mandatory email-code login, cloud-saved Board progress and a casual leaderboard.
-  Prefer Switzerland North; exclusive Swiss data residency is not required.
+- **Azure deployment (deployed, #46):** public HTTPS at
+  https://webpz6kzguf76kso.z1.web.core.windows.net/, mandatory email-code login, cloud-saved Board progress
+  and a casual leaderboard. Prefer Switzerland North; exclusive Swiss data residency is not required.
   See [deployment instructions](DEPLOYMENT.md), [ADR 0003](adr/0003-online-accounts-and-deployment.md)
-  and [the deployment plan](../.azure/deployment-plan.md). Resource creation needs
-  separate approval; the live deployment is not yet verified.
+  and [the deployment plan](../.azure/deployment-plan.md). New signups are logged with their email address
+  (DEPLOYMENT.md, "Signup monitoring").
 - **Deferred:** testing with real people remains to be decided.
 
 ## 1. Where we stand
 
-| Part | Status |
+| Part | Status (17.12) |
 | --- | --- |
-| Editor (Aim 1): GPU tessellation with exact normals, picking and dragging, weights, undo, parameter-space / partition-of-unity / formula panels, views | done |
+| Editor (Aim 1): GPU tessellation with exact normals, picking and dragging, weights, undo and redo, parameter-space / partition-of-unity / formula panels, views | done |
 | Influence view | done (#60) |
-| Error pass, heatmap, Solved state (Aim 2) | not started |
-| Levels 2–5, knot insertion, Hints (Aim 3) | only level 1 exists |
-| Evaluation (correctness, performance, reliability of the measure) | planned below |
-| Game layer | planned below |
+| Error pass with Best fit, heatmap with legend, Solved state (Aim 2) | done |
+| Levels and knot insertion (Aim 3) | done: 14 Levels (Level 1, Weights, 11 library shapes, Superposition), knot insertion up to the degree |
+| Explanations (replacing Hints), "Predict, then try", tutorial with lessons | done (#58, #59, #60) |
+| Evaluation: correctness (GPU against CPU), performance (timing study), reliability (E1–E4) | done; the Reference models were dropped |
+| Game layer: Board, Stars, Hand-in, online accounts | done, deployed on Azure |
 
-Priorities until 17.12: (1) error pass + evaluation, (2) Levels with the Solved state, (3) the game layer. Hints and the influence view are cut first.
+The plan's original priorities until 17.12 were (1) error pass + evaluation, (2) Levels with the Solved state,
+(3) the game layer, with Hints and the influence view to be cut first. All of them were built. §§ 2–9 keep the
+original plan; where the implementation differs, the bullets above and the linked ADRs are current.
 
 ## 2. Shape distance and Tolerance
 
@@ -108,6 +120,7 @@ Priorities until 17.12: (1) error pass + evaluation, (2) Levels with the Solved 
 ### 3.2 Performance
 - Request `timestamp-query` as an optional feature. Without it, the UI shows "not available".
 - Time the evaluate pass and the error pass separately at 32², 64², 128² and 256² samples. Report the median of 100 runs.
+  (Done at 32²–128²; 256² was dropped as impractical for the brute-force search. Results: EXPERIMENTS.md, "Timing".)
 - CPU baseline: the same error pass in plain JavaScript at 32² and 64², to put a number on "slow in JavaScript".
 - At least two GPUs: one integrated in a laptop and one dedicated card.
 
@@ -186,12 +199,36 @@ Not possible as one surface: a house with a separate roof, a tree with a separat
 
 ## 7. Related work: positioning
 
-Zhao, Lowther and Shene, *A Tool for Teaching Curve Design* (Michigan Tech, NSF DUE-9653244):
-- **What it does**: Bézier, rational Bézier, B-spline and NURBS **curves**. Moving points, weights on an exponential slider, editing and repeating knots, closed curves, knot insertion, degree elevation, subdivision. It shows the partition of unity window, a marker that traces u, the convex hull and the de Casteljau and de Boor nets. Desktop, C / OpenGL / GLUT.
-- **What it doesn't do**: no surfaces, and it is a free design environment that is explicitly "without constraints". It has no Targets, no tasks, no grading and no game frame, and the paper reports no evaluation.
+**DesignMentor** (Ching-Kuang Shene, John Lowther and students, Michigan Technological University, NSF-funded;
+Version 2 "DM2"). The closest work. A pedagogical tool for a course on computing with geometry, in two parts:
+- **Curve system** (Zhao, Lowther and Shene, *A Tool for Teaching Curve Design*): Bézier, rational Bézier,
+  B-spline and NURBS curves. Moving points, weights on an exponential slider, editing and repeating knots, closed
+  curves, knot insertion, degree elevation, subdivision. It shows the partition of unity window, a marker that
+  traces u, the convex hull and the de Casteljau and de Boor nets.
+- **Surface system** (user guide by Shene; implemented by Yan Zhou and Yuan Zhao, 1997–1999): the same four types
+  as **tensor-product surfaces**, clamped, open and closed. Moving control points, modifying weights, moving knots,
+  knot insertion, degree elevation, surface subdivision, tracing the surface with de Casteljau's and de Boor's
+  algorithms, and cross-sectional design (ruled, revolution, swung, swept and skinned surfaces).
+- **Teaching use**: course materials for B-splines and NURBS (Fisher, Lowther and Shene, *If You Know B-Splines
+  Well, You Also Know NURBS!*, SIGCSE 2004) and for interpolation and approximation (same authors, 2004), reported
+  from several years of teaching; a poster at ITiCSE 2000.
+- **What it doesn't do**: it is a free design environment on the desktop (C, OpenGL, GLUT; Windows). Its
+  documentation describes no Targets, no tasks with a goal, no automatic grading of a learner's shape and no game
+  frame.
 - **What we take from it**: the partition of unity window, the marker that follows u, the exponential weight slider.
 
-**Our niche**: NURBS **surfaces**, **goals with a Target**, **automatic geometric feedback computed on the GPU**, a **game frame** with progression and rewards, and an **evaluation** of correctness, performance and the measure itself. (This replaces the proposal's claim that other tools "stop at the viewing or changing level": Shene's tool already reaches constructing.)
+**Our niche** is therefore not surfaces as such, and not editing them: DesignMentor already covers NURBS surfaces
+with weights, knots and knot insertion. It is the combination of **goals with a Target**, **automatic geometric
+feedback computed on the GPU** (the Shape distance after a Best fit, the heatmap, the Explanation of the next
+useful change), a **game frame** with progression and rewards, in the **browser** without installation, and an
+**evaluation** of correctness, performance and the measure itself. (This corrects both the proposal's claim that
+other tools "stop at the viewing or changing level" and this plan's earlier claim that Shene's tool has no surfaces.)
+
+Sources: Zhao, Lowther, Shene, *A Tool for Teaching Curve Design*, Michigan Tech, pages.mtu.edu/~shene/PUBLICATIONS/1998/cse97-curve.pdf;
+Shene, *A User Guide to the Surface Subsystem of DesignMentor*, pages.mtu.edu/~shene/COURSES/cs3621/LAB/surface/surface.html;
+DesignMentor Public Version 2, pages.mtu.edu/~shene/NSF-2/DM2-BETA/;
+Fisher, Lowther, Shene, *If You Know B-Splines Well, You Also Know NURBS!*, SIGCSE Bulletin 2004, pages.mtu.edu/~shene/PUBLICATIONS/2004/NURBS.pdf;
+Lowther, Shene, *DesignMentor: A Pedagogical Tool for Computer Graphics and Computer-Aided Design*, poster, ITiCSE 2000.
 
 ## 8. Checkpoints
 
@@ -207,8 +244,17 @@ Zhao, Lowther and Shene, *A Tool for Teaching Curve Design* (Michigan Tech, NSF 
 | --- | --- |
 | Member 1 | Evaluate pass, correctness tests, timing and Performance panel, switching to a different Layout per Level |
 | Member 2 | Error pass, τ calibration, heatmap, experiments E1–E4 |
-| Member 3 | Levels and tools per Level, Hints, game layer and art |
+| Member 3 | Levels and tools per Level, Hints (later Explanations), game layer and art |
 
 ## 10. Still open
 
-- Nothing at the moment. (The course test models don't exist, and the Reference models of §3.1 were dropped.)
+- **Linked seam points** on closed surfaces: the first and last column coincide, and dragging one of them opens a
+  gap. They should move together.
+- **E4 write-up**: the result section in EXPERIMENTS.md was replaced by a placeholder; the data in
+  experiments/results-e4.md is unchanged.
+- **The car's numbers in E1 and E3** were measured on the earlier car (92 control points); the car now has 76.
+- **Testing with real people**: deferred, see above.
+- **Faster nearest-triangle search** (spatial grid or BVH): only needed for error grids finer than 64².
+- Ideas, not planned: feedback on how much of the surface fits and how much of the Target is still missing (an
+  F1-style pair of shares at τ), lighting and display settings, more languages.
+- The course test models don't exist, and the Reference models of §3.1 were dropped.

@@ -1,7 +1,7 @@
 // "Predict, then try" (Explore): small questions about the theory, answered on the learner's own surface.
 // They give no Stars and are not part of a Hand-in. Each one is either a prediction (choose an answer) or
 // an action (select a point, or move the pink dot S(u, v)), and is checked against the real surface.
-import { getPoint, getWeight, setWeight, WEIGHT_MAX, type ControlNet } from './controlNet.ts';
+import { getPoint, getWeight, setWeight, type ControlNet } from './controlNet.ts';
 import { contributions, pointName, shareAt, supportRegion } from './influence.ts';
 import { evaluate } from './nurbs.ts';
 import { cloneNet } from './target.ts';
@@ -116,7 +116,7 @@ export function checkQuestion(c: Question, state: QuestionState, choice?: number
     case 'weight': {
       const k = c.point!;
       const heavier = cloneNet(net);
-      setWeight(heavier, k, Math.min(WEIGHT_MAX, 2 * getWeight(net, k)));
+      setWeight(heavier, k, 2 * getWeight(net, k)); // only a comparison, never applied: a typed weight may be above 5
       const P = getPoint(net, k);
       const dist = (n: ControlNet) => Math.hypot(...evaluate(n, u, v).point.map((x, a) => x - P[a]));
       const before = dist(net), after = dist(heavier);

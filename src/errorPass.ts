@@ -15,6 +15,7 @@
 // measures the moved samples. The refinement reduces sensitivity to the control point distribution
 // (shapeDistance() on the CPU does the same steps).
 import type { GpuTimer } from './gpuTimer.ts';
+import type { Phase, PhaseTimer } from './phaseTimer.ts';
 import type { ControlNet } from './controlNet.ts';
 import { boundingDiagonal, combine, ERROR_RES, ICP_STEPS, sampleSurface, type DistanceSums, type Metric } from './shapeDistance.ts';
 import { BufferSet } from './gpuBuffer.ts';
@@ -73,6 +74,7 @@ export interface GpuShapeDistance {
   diagonal: number;  // of the Target's bounding box
   res: number;       // the error grid it was measured on
   fit?: BestFit;     // how the Learner surface was turned and moved before measuring (align on)
+  phases?: Partial<Record<Phase, number>>; // GPU milliseconds per phase, only with a PhaseTimer (timing study)
 }
 
 // the alignment buffer (Alignment in align.wgsl and paired.wgsl): rotation, two centres, transform
@@ -106,6 +108,8 @@ interface FitStage {
 export class ErrorPass {
   // times the error pass for the Performance panel (gpuTimer.ts); unset: not timed
   timer?: GpuTimer;
+  // times every phase of the error pass for the timing study (phaseTimer.ts); unset: one compute pass, as in the app
+  phaseTimer?: PhaseTimer;
   private device: GPUDevice;
   private tessellatePipeline: GPUComputePipeline;
   private pipelines: ErrorPipelines;
@@ -337,11 +341,19 @@ export class ErrorPass {
     }
     const device = this.device;
     const encoder = device.createCommandEncoder({ label: 'error pass' });
-    const compute = encoder.beginComputePass({ label: 'error pass', timestampWrites: this.timer?.begin() });
+    // with a PhaseTimer every phase gets a compute pass of its own, so it can be timed; the result is the same
+    const phases = this.phaseTimer;
+    let compute = encoder.beginComputePass({ label: 'error pass', timestampWrites: phases ? phases.writes('tessellate') : this.timer?.begin() });
+    const nextPhase = (phase: Phase) => {
+      if (!phases) return;
+      compute.end();
+      compute = encoder.beginComputePass({ label: `error pass: ${phase}`, timestampWrites: phases.writes(phase) });
+    };
     this.target.tessellate(compute);  // only if it changed (once per Level)
     this.learner.tessellate(compute); // only if the control points changed
     const stage = this.fitStage;
     if (stage) {
+      nextPhase('best fit');
       // the best fit from the pairs, then the learner's samples moved by it (the alignment buffer still holds
       // the last best fit, so the areas pass first measures with that; only its weights are used here)
       compute.setPipeline(stage.pairs.pipeline);
@@ -356,6 +368,7 @@ export class ErrorPass {
       compute.dispatchWorkgroups(workgroups);
       // the refinements: nearest Target points of the moved samples, the best fit to them, move again
       const forward = this.directions[0];
+      nextPhase('ICP');
       for (let step = 0; step < ICP_STEPS; step++) {
         compute.setPipeline(forward.pipeline);
         compute.setBindGroup(0, forward.distanceGroup);
@@ -368,6 +381,7 @@ export class ErrorPass {
         compute.dispatchWorkgroups(workgroups);
       }
     }
+    nextPhase('distance');
     for (const d of this.directions) {
       compute.setPipeline(d.pipeline);
       compute.setBindGroup(0, d.distanceGroup);
@@ -381,6 +395,7 @@ export class ErrorPass {
         compute.dispatchWorkgroups(Math.ceil(d.sampleCount / DISTANCE_WORKGROUP));
       }
     }
+    nextPhase('reduce');
     compute.setPipeline(this.pipelines.reduce);
     for (const d of this.directions) {
       for (const group of d.reduceGroups) {
@@ -389,7 +404,8 @@ export class ErrorPass {
       }
     }
     compute.end();
-    this.timer?.resolve(encoder);
+    if (phases) phases.resolve(encoder);
+    else this.timer?.resolve(encoder);
 
     // each measurement gets its own staging buffer, so two can overlap
     // the six sums, then the best fit: (rotation, two centres) is all the animation needs of it
@@ -398,7 +414,8 @@ export class ErrorPass {
     encoder.copyBufferToBuffer(this.results, 0, staging, 0, resultBytes);
     encoder.copyBufferToBuffer(this.alignment, 0, staging, resultBytes, 48);
     device.queue.submit([encoder.finish()]);
-    void this.timer?.collect();
+    const phaseTimes = phases?.collect();
+    if (!phases) void this.timer?.collect();
     const res = this.res;
     const diagonal = this.diagonal;
     const aligned = this.aligning;
@@ -410,7 +427,7 @@ export class ErrorPass {
     const fit: BestFit | undefined = aligned
       ? { rotation: [r[8], r[9], r[10], r[11]], learnerCentre: [r[12], r[13], r[14]], targetCentre: [r[16], r[17], r[18]] }
       : undefined;
-    return { ...combine(toSums(0), toSums(4), diagonal), diagonal, res, fit };
+    return { ...combine(toSums(0), toSums(4), diagonal), diagonal, res, fit, ...(phaseTimes ? { phases: await phaseTimes } : {}) };
   }
 
   destroy(): void {

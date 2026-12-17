@@ -156,7 +156,7 @@ export function findExplanation(learner: ControlNet, target: ControlNet, tools: 
         const x1 = b - g * (b - a), x2 = a + g * (b - a);
         if (errorWith(Math.exp(x1)) < errorWith(Math.exp(x2))) b = x2; else a = x1;
       }
-      const x = (a + b) / 2, e = errorWith(Math.exp(x));
+      const x = Math.min(hi, Math.max(lo, (a + b) / 2)), e = errorWith(Math.exp(x)); // stays in 0.1 … 5 even from a typed weight outside it
       if (e < bestE) { bestE = e; bestX = x; }
       consider({ kind: 'weight', index: k, factor: Math.exp(bestX), gain: before - bestE });
     }

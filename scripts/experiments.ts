@@ -1,132 +1,96 @@
-// runs experiments E1 and E2 (src/experiments.ts, plan §3.3) on the CPU reference and writes
-//   docs/experiments/e1.csv, e2.csv   the raw numbers
-//   docs/experiments/e1.svg, e2.svg   the plots
-//   docs/experiments/results.md       the tables (the write-up is docs/EXPERIMENTS.md)
-// run: node scripts/experiments.ts   (Node 22.18+ runs TypeScript directly; takes a few minutes)
+// runs experiments E1–E4 (src/experiments.ts, plan §3.3) on the CPU reference and writes, per experiment eN,
+//   docs/experiments/eN.csv         the raw numbers
+//   docs/experiments/eN.svg         the plot (E1, E2, E4)
+//   docs/experiments/results-eN.md  the tables (the write-up is docs/EXPERIMENTS.md)
+// run: node scripts/experiments.ts            all four (about 30 minutes)
+//      node scripts/experiments.ts e1 e2      only these (E1 and E2 about 3 minutes, E3 and E4 about 25)
+// E4_COUNT=3 for a quick trial of E4; EXPERIMENTS_OUT=<folder> writes there instead of docs/experiments/
+// (Node 22.18+ runs TypeScript directly)
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import type { ControlNet } from '../src/controlNet.ts';
-import { logLogSlope, moveSeries, noiseFloor, smoothness, starBoundaries, type Mode, type MoveRow, type NoiseRow } from '../src/experiments.ts';
+import {
+  e3Rows, e4Rows, kendall, knotVariants, logLogSlope, moveSeries, noiseFloor, scaledWeights, smoothness, spearman, starBoundaries,
+  type E3Row, type E4Row, type MistakeKind, type Mode, type MoveRow, type NoiseRow,
+} from '../src/experiments.ts';
 import { DEFAULT_GRADING } from '../src/grading.ts';
+import { shapeDistance } from '../src/shapeDistance.ts';
 import { allShapes } from '../src/shapes.ts';
-import { level1 } from '../src/target.ts';
+import { allTasks, level1 } from '../src/target.ts';
 
-const OUT = new URL('../docs/experiments/', import.meta.url);
+// ---------------------------------------------------------
+// which experiments
+// ---------------------------------------------------------
+
+const EXPERIMENTS = ['e1', 'e2', 'e3', 'e4'] as const;
+type Experiment = (typeof EXPERIMENTS)[number];
+const args = process.argv.slice(2).map((a) => a.toLowerCase());
+const unknown = args.filter((a) => !(EXPERIMENTS as readonly string[]).includes(a));
+if (unknown.length > 0) {
+  process.stderr.write(`unknown experiment ${unknown.join(', ')}; choose from ${EXPERIMENTS.join(' ')} (none = all)\n`);
+  process.exit(1);
+}
+const selected = new Set<Experiment>(args.length > 0 ? (args as Experiment[]) : EXPERIMENTS);
+
+// ---------------------------------------------------------
+// shared
+// ---------------------------------------------------------
+
+const OUT = process.env.EXPERIMENTS_OUT
+  ? pathToFileURL(`${process.env.EXPERIMENTS_OUT.replace(/\/?$/, '/')}`)
+  : new URL('../docs/experiments/', import.meta.url);
+const RES = 64; // the app's error grid: E2, E3 and E4 measure on it, and the Tolerance τ is calibrated there
 const shape = (id: string) => allShapes().find((s) => s.id === id)!.net;
-
-const E1_TARGETS: [string, ControlNet][] = [
-  ['Level 1', level1().target], ['Ball', shape('ball')], ['Vase', shape('vase')], ['Cup', shape('cup')], ['Car', shape('car')],
-];
-const E1_SIZES = [8, 12, 16, 24, 32, 48, 64, 96, 128];
-const FINE_N = 24;
-const E2_TARGETS: [string, ControlNet][] = [['Level 1', level1().target], ['Ball', shape('ball')], ['Vase', shape('vase')]];
-const E2_DELTAS = Array.from({ length: 21 }, (_, i) => i * 0.0025); // 0 … 5 % of the diagonal
-const E2_RES = 64; // the app's error grid
-const APP_RES = 64; // the app's error grid: the Tolerance τ is calibrated there
+const task = (id: string) => allTasks().find((t) => t.id === id)!;
+const tolerance = (noise: number) => Math.max(DEFAULT_GRADING.noiseFactor * noise, DEFAULT_GRADING.minTolerance);
 
 const pct = (x: number, digits = 4) => `${(100 * x).toFixed(digits)} %`;
 const fmt = (x: number | undefined, digits = 2) => (x === undefined ? '–' : x.toFixed(digits));
+const sci = (x: number) => x.toExponential(1);
+const seconds = (t0: number) => `${((performance.now() - t0) / 1000).toFixed(1)} s`;
 const log = (msg: string) => process.stdout.write(`${msg}\n`);
 
-// ---------------------------------------------------------
-// E1
-// ---------------------------------------------------------
-
-const e1: { name: string; rows: NoiseRow[] }[] = [];
-for (const [name, net] of E1_TARGETS) {
-  const rows: NoiseRow[] = [];
-  for (const mode of ['point', 'triangle'] as Mode[]) {
-    for (const n of E1_SIZES) {
-      const t0 = performance.now();
-      rows.push(noiseFloor(net, n, mode));
-      log(`E1 ${name} ${mode} n=${n}: ${pct(rows[rows.length - 1].rms, 5)} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
-    }
-  }
-  e1.push({ name, rows });
-}
-
-// the order over all grids, or only the fine ones (n ≥ minN), where the coarse grids' missed features no longer count
-const slope = (rows: NoiseRow[], mode: Mode, minN = 0) => {
-  const r = rows.filter((row) => row.mode === mode && row.n >= minN);
-  return logLogSlope(r.map((x) => x.h), r.map((x) => x.rms));
-};
-
-// ---------------------------------------------------------
-// E2
-// ---------------------------------------------------------
-
-const e2: { name: string; tolerance: number; plain: MoveRow[]; aligned: MoveRow[] }[] = [];
-for (const [name, net] of E2_TARGETS) {
-  const noise = e1.find((e) => e.name === name)!.rows.find((r) => r.mode === 'triangle' && r.n === APP_RES)!;
-  const tolerance = Math.max(DEFAULT_GRADING.noiseFactor * noise.rms, DEFAULT_GRADING.minTolerance);
-  const plain = moveSeries(net, E2_DELTAS, E2_RES, false);
-  log(`E2 ${name}: not lined up done`);
-  const aligned = moveSeries(net, E2_DELTAS, E2_RES, true);
-  log(`E2 ${name}: lined up done`);
-  e2.push({ name, tolerance, plain, aligned });
-}
-
-// ---------------------------------------------------------
-// CSV, tables
-// ---------------------------------------------------------
-
-mkdirSync(OUT, { recursive: true });
-writeFileSync(new URL('e1.csv', OUT), ['target,mode,n,h,rms,hausdorff',
-  ...e1.flatMap(({ name, rows }) => rows.map((r) => `${name},${r.mode},${r.n},${r.h},${r.rms},${r.hausdorff}`))].join('\n') + '\n');
-writeFileSync(new URL('e2.csv', OUT), ['target,lined_up,delta,rms,hausdorff',
-  ...e2.flatMap(({ name, plain, aligned }) => [...plain.map((r) => [name, false, r] as const), ...aligned.map((r) => [name, true, r] as const)]
-    .map(([n, a, r]) => `${n},${a},${r.delta},${r.rms},${r.hausdorff}`))].join('\n') + '\n');
-
-const md: string[] = [
-  '# Experiments E1 and E2: results',
+const write = (file: string, lines: string[]) => writeFileSync(new URL(file, OUT), lines.join('\n') + '\n');
+const csv = (file: string, header: string, rows: string[]) => write(file, [header, ...rows]);
+const results = (id: Experiment, title: string, body: string[]) => write(`results-${id}.md`, [
+  `# Experiment ${id.toUpperCase()}: ${title}`,
   '',
-  'Generated by `node scripts/experiments.ts` on the CPU reference (`src/shapeDistance.ts`). Distances are RMS divided by the',
+  `Generated by \`node scripts/experiments.ts ${id}\` on the CPU reference (\`src/shapeDistance.ts\`). Distances are RMS divided by the`,
   'Target\'s bounding-box diagonal. The write-up is in [../EXPERIMENTS.md](../EXPERIMENTS.md).',
   '',
-  '## E1: Noise floor against the sample spacing',
-  '',
-  'The Target against itself on a grid shifted by half a cell; n uniform samples per direction (the knots are added), h = 1 / (n − 1).',
-  '',
-  '![E1](e1.svg)',
-  '',
-  `| Target | mode | ${E1_SIZES.map((n) => `n = ${n}`).join(' | ')} | order p (noise ≈ C·h^p) | p for n ≥ ${FINE_N} |`,
-  `| --- | --- | ${E1_SIZES.map(() => '---:').join(' | ')} | ---: | ---: |`,
-];
-for (const { name, rows } of e1) {
-  for (const mode of ['point', 'triangle'] as Mode[]) {
-    const r = rows.filter((x) => x.mode === mode);
-    md.push(`| ${name} | ${mode === 'point' ? 'point to point' : 'point to triangle'} | ${r.map((x) => pct(x.rms)).join(' | ')} | ${fmt(slope(rows, mode))} | ${fmt(slope(rows, mode, FINE_N))} |`);
+  ...body,
+]);
+
+// plots: plain SVG, light background so they read in docs and slides
+const W = 640, L = 70, R = 150, T = 30, B = 50;
+const superscript = (v: number) => `10${String(v).replace('-', '⁻').replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d])}`;
+
+interface Axis { from: number; to: number; step: number; label: (v: number) => string }
+
+// background, title, grid lines with tick labels, axis labels
+function frame(H: number, title: string, xLabel: string, yLabel: string, x: Axis, y: Axis): string[] {
+  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif" font-size="12">`,
+    `<rect width="${W}" height="${H}" fill="#fff"/>`, `<text x="${L}" y="18" font-size="14" font-weight="bold">${title}</text>`];
+  const ticks = (a: Axis) => Array.from({ length: Math.round((a.to - a.from) / a.step) + 1 }, (_, i) => a.from + i * a.step);
+  for (const v of ticks(x)) {
+    const px = L + ((v - x.from) / (x.to - x.from)) * (W - L - R);
+    out.push(`<line x1="${px}" y1="${T}" x2="${px}" y2="${H - B}" stroke="#ddd"/>`, `<text x="${px}" y="${H - B + 16}" text-anchor="middle">${x.label(v)}</text>`);
   }
-}
-md.push('', `## E2: one control point moved by δ`, '',
-  `The middle control point of the solution moved by δ (in units of the diagonal) away from the centre of the net; error grid ${E2_RES}.`,
-  'τ is the Tolerance the app would calibrate (error grid 64): max(3 × Noise floor, 0.2 %).', '',
-  '![E2](e2.svg)', '',
-  '| Target | lined up | distance per δ | R² of a line through 0 | monotone | largest step / mean step | τ | δ at 2★ | δ at 1★ | δ at 0★ |',
-  '| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |');
-for (const { name, tolerance, plain, aligned } of e2) {
-  for (const [label, rows] of [['no', plain], ['yes', aligned]] as const) {
-    const s = smoothness(rows);
-    const b = starBoundaries(rows, tolerance).map((d) => (d === undefined ? '> 5 %' : pct(d, 2)));
-    md.push(`| ${name} | ${label} | ${fmt(s.ratio, 3)} | ${s.linearR2.toFixed(4)} | ${s.monotone ? 'yes' : 'no'} | ${fmt(s.largestJump)} | ${pct(tolerance, 2)} | ${b.join(' | ')} |`);
+  for (const v of ticks(y)) {
+    const py = H - B - ((v - y.from) / (y.to - y.from)) * (H - T - B);
+    out.push(`<line x1="${L}" y1="${py}" x2="${W - R}" y2="${py}" stroke="#ddd"/>`, `<text x="${L - 6}" y="${py + 4}" text-anchor="end">${y.label(v)}</text>`);
   }
+  out.push(`<text x="${(L + W - R) / 2}" y="${H - 12}" text-anchor="middle">${xLabel}</text>`,
+    `<text transform="translate(16 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${yLabel}</text>`);
+  return out;
 }
-md.push('', `| δ | ${e2.map((e) => `${e.name}`).join(' | ')} | ${e2.map((e) => `${e.name}, lined up`).join(' | ')} |`,
-  `| ---: | ${e2.map(() => '---:').join(' | ')} | ${e2.map(() => '---:').join(' | ')} |`);
-E2_DELTAS.forEach((delta, i) => {
-  md.push(`| ${pct(delta, 2)} | ${e2.map((e) => pct(e.plain[i].rms)).join(' | ')} | ${e2.map((e) => pct(e.aligned[i].rms)).join(' | ')} |`);
-});
-writeFileSync(new URL('results.md', OUT), md.join('\n') + '\n');
 
-// ---------------------------------------------------------
-// plots (plain SVG, light background so they read in docs and slides)
-// ---------------------------------------------------------
-
-const COLORS = ['#2a6fdb', '#e0702b', '#2e9e5b', '#b8408f', '#7a6a20'];
-const W = 640, H = 420, L = 70, R = 150, T = 30, B = 50;
-
+// line plot (E1, E2)
+const LINE_COLORS = ['#2a6fdb', '#e0702b', '#2e9e5b', '#b8408f', '#7a6a20'];
 interface Series { label: string; color: string; dashed: boolean; points: [number, number][] }
 
-function plot(file: string, title: string, xLabel: string, yLabel: string, series: Series[], logScale: boolean) {
+function linePlot(file: string, title: string, xLabel: string, yLabel: string, series: Series[], logScale: boolean) {
+  const H = 420;
   const tx = (x: number) => (logScale ? Math.log10(x) : x);
   const all = series.flatMap((s) => s.points).filter(([x, y]) => !logScale || (x > 0 && y > 1e-12));
   const xs = all.map(([x]) => tx(x)), ys = all.map(([, y]) => tx(y));
@@ -143,20 +107,8 @@ function plot(file: string, title: string, xLabel: string, yLabel: string, serie
   }
   const px = (x: number) => L + ((tx(x) - x0) / (x1 - x0)) * (W - L - R);
   const py = (y: number) => H - B - ((tx(y) - y0) / (y1 - y0)) * (H - T - B);
-  const out: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif" font-size="12">`,
-    `<rect width="${W}" height="${H}" fill="#fff"/>`, `<text x="${L}" y="18" font-size="14" font-weight="bold">${title}</text>`];
-  const ticks = (a: number, b: number, step: number) => Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
-  const label = (v: number) => (logScale ? `10${String(v).replace('-', '⁻').replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d])}` : `${+(100 * v).toFixed(3)} %`);
-  for (const v of ticks(x0, x1, xStep)) {
-    const x = L + ((v - x0) / (x1 - x0)) * (W - L - R);
-    out.push(`<line x1="${x}" y1="${T}" x2="${x}" y2="${H - B}" stroke="#ddd"/>`, `<text x="${x}" y="${H - B + 16}" text-anchor="middle">${label(v)}</text>`);
-  }
-  for (const v of ticks(y0, y1, yStep)) {
-    const y = H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
-    out.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="#ddd"/>`, `<text x="${L - 6}" y="${y + 4}" text-anchor="end">${label(v)}</text>`);
-  }
-  out.push(`<text x="${(L + W - R) / 2}" y="${H - 12}" text-anchor="middle">${xLabel}</text>`,
-    `<text transform="translate(16 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${yLabel}</text>`);
+  const label = (v: number) => (logScale ? superscript(v) : `${+(100 * v).toFixed(3)} %`);
+  const out = frame(H, title, xLabel, yLabel, { from: x0, to: x1, step: xStep, label }, { from: y0, to: y1, step: yStep, label });
   series.forEach((s, i) => {
     const pts = s.points.filter(([x, y]) => !logScale || (x > 0 && y > 1e-12));
     out.push(`<polyline fill="none" stroke="${s.color}" stroke-width="2"${s.dashed ? ' stroke-dasharray="6 4"' : ''} points="${pts.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(' ')}"/>`);
@@ -166,19 +118,235 @@ function plot(file: string, title: string, xLabel: string, yLabel: string, serie
       `<text x="${W - R + 42}" y="${ly + 4}">${s.label}</text>`);
   });
   out.push('</svg>');
-  writeFileSync(new URL(file, OUT), out.join('\n') + '\n');
+  write(file, out);
 }
 
-plot('e1.svg', 'E1: Noise floor against the sample spacing h', 'h = 1 / (n − 1)', 'Noise floor (RMS / diagonal)',
-  e1.flatMap(({ name, rows }, i) => (['triangle', 'point'] as Mode[]).map((mode) => ({
-    label: `${name}, ${mode === 'point' ? 'pt–pt' : 'pt–tri'}`, color: COLORS[i], dashed: mode === 'point',
-    points: rows.filter((r) => r.mode === mode).map((r) => [r.h, r.rms] as [number, number]),
-  }))), true);
+mkdirSync(OUT, { recursive: true });
 
-plot('e2.svg', 'E2: one control point moved by δ', 'δ / diagonal', 'Shape distance (RMS / diagonal)',
-  e2.flatMap(({ name, plain, aligned }, i) => [
-    { label: name, color: COLORS[i], dashed: false, points: plain.map((r) => [r.delta, r.rms] as [number, number]) },
-    { label: `${name}, lined up`, color: COLORS[i], dashed: true, points: aligned.map((r) => [r.delta, r.rms] as [number, number]) },
-  ]), false);
+// ---------------------------------------------------------
+// E1: Noise floor against the sample spacing
+// ---------------------------------------------------------
 
-log(`wrote ${new URL('.', OUT).pathname}`);
+const E1_TARGETS: [string, ControlNet][] = [
+  ['Level 1', level1().target], ['Ball', shape('ball')], ['Vase', shape('vase')], ['Cup', shape('cup')], ['Car', shape('car')],
+];
+const E1_SIZES = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+const FINE_N = 24;
+
+// the order over all grids, or only the fine ones (n ≥ minN), where the coarse grids' missed features no longer count
+const slope = (rows: NoiseRow[], mode: Mode, minN = 0) => {
+  const r = rows.filter((row) => row.mode === mode && row.n >= minN);
+  return logLogSlope(r.map((x) => x.h), r.map((x) => x.rms));
+};
+
+const e1: { name: string; rows: NoiseRow[] }[] = [];
+if (selected.has('e1')) {
+  for (const [name, net] of E1_TARGETS) {
+    const rows: NoiseRow[] = [];
+    for (const mode of ['point', 'triangle'] as Mode[]) {
+      for (const n of E1_SIZES) {
+        const t0 = performance.now();
+        rows.push(noiseFloor(net, n, mode));
+        log(`E1 ${name} ${mode} n=${n}: ${pct(rows[rows.length - 1].rms, 5)} (${seconds(t0)})`);
+      }
+    }
+    e1.push({ name, rows });
+  }
+
+  csv('e1.csv', 'target,mode,n,h,rms,hausdorff',
+    e1.flatMap(({ name, rows }) => rows.map((r) => `${name},${r.mode},${r.n},${r.h},${r.rms},${r.hausdorff}`)));
+  const md = [
+    'The Target against itself on a grid shifted by half a cell; n uniform samples per direction (the knots are added), h = 1 / (n − 1).',
+    '',
+    '![E1](e1.svg)',
+    '',
+    `| Target | mode | ${E1_SIZES.map((n) => `n = ${n}`).join(' | ')} | order p (noise ≈ C·h^p) | p for n ≥ ${FINE_N} |`,
+    `| --- | --- | ${E1_SIZES.map(() => '---:').join(' | ')} | ---: | ---: |`,
+  ];
+  for (const { name, rows } of e1) {
+    for (const mode of ['point', 'triangle'] as Mode[]) {
+      const r = rows.filter((x) => x.mode === mode);
+      md.push(`| ${name} | ${mode === 'point' ? 'point to point' : 'point to triangle'} | ${r.map((x) => pct(x.rms)).join(' | ')} | ${fmt(slope(rows, mode))} | ${fmt(slope(rows, mode, FINE_N))} |`);
+    }
+  }
+  results('e1', 'Noise floor against the sample spacing', md);
+  linePlot('e1.svg', 'E1: Noise floor against the sample spacing h', 'h = 1 / (n − 1)', 'Noise floor (RMS / diagonal)',
+    e1.flatMap(({ name, rows }, i) => (['triangle', 'point'] as Mode[]).map((mode) => ({
+      label: `${name}, ${mode === 'point' ? 'pt–pt' : 'pt–tri'}`, color: LINE_COLORS[i], dashed: mode === 'point',
+      points: rows.filter((r) => r.mode === mode).map((r) => [r.h, r.rms] as [number, number]),
+    }))), true);
+}
+
+// ---------------------------------------------------------
+// E2: one control point moved by δ
+// ---------------------------------------------------------
+
+const E2_TARGETS: [string, ControlNet][] = [['Level 1', level1().target], ['Ball', shape('ball')], ['Vase', shape('vase')]];
+const E2_DELTAS = Array.from({ length: 21 }, (_, i) => i * 0.0025); // 0 … 5 % of the diagonal
+
+if (selected.has('e2')) {
+  const e2: { name: string; tolerance: number; plain: MoveRow[]; aligned: MoveRow[] }[] = [];
+  for (const [name, net] of E2_TARGETS) {
+    // the Noise floor on the app's grid: from E1 when it ran, else measured here (the same computation)
+    const noise = e1.find((e) => e.name === name)?.rows.find((r) => r.mode === 'triangle' && r.n === RES) ?? noiseFloor(net, RES, 'triangle');
+    const plain = moveSeries(net, E2_DELTAS, RES, false);
+    log(`E2 ${name}: not lined up done`);
+    const aligned = moveSeries(net, E2_DELTAS, RES, true);
+    log(`E2 ${name}: lined up done`);
+    e2.push({ name, tolerance: tolerance(noise.rms), plain, aligned });
+  }
+
+  csv('e2.csv', 'target,lined_up,delta,rms,hausdorff',
+    e2.flatMap(({ name, plain, aligned }) => [...plain.map((r) => [name, false, r] as const), ...aligned.map((r) => [name, true, r] as const)]
+      .map(([n, a, r]) => `${n},${a},${r.delta},${r.rms},${r.hausdorff}`)));
+  const md = [
+    `The middle control point of the solution moved by δ (in units of the diagonal) away from the centre of the net; error grid ${RES}.`,
+    'τ is the Tolerance the app would calibrate (error grid 64): max(3 × Noise floor, 0.2 %).', '',
+    '![E2](e2.svg)', '',
+    '| Target | lined up | distance per δ | R² of a line through 0 | monotone | largest step / mean step | τ | δ at 2★ | δ at 1★ | δ at 0★ |',
+    '| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |',
+  ];
+  for (const { name, tolerance: tau, plain, aligned } of e2) {
+    for (const [label, rows] of [['no', plain], ['yes', aligned]] as const) {
+      const s = smoothness(rows);
+      const b = starBoundaries(rows, tau).map((d) => (d === undefined ? '> 5 %' : pct(d, 2)));
+      md.push(`| ${name} | ${label} | ${fmt(s.ratio, 3)} | ${s.linearR2.toFixed(4)} | ${s.monotone ? 'yes' : 'no'} | ${fmt(s.largestJump)} | ${pct(tau, 2)} | ${b.join(' | ')} |`);
+    }
+  }
+  md.push('', `| δ | ${e2.map((e) => `${e.name}`).join(' | ')} | ${e2.map((e) => `${e.name}, lined up`).join(' | ')} |`,
+    `| ---: | ${e2.map(() => '---:').join(' | ')} | ${e2.map(() => '---:').join(' | ')} |`);
+  E2_DELTAS.forEach((delta, i) => {
+    md.push(`| ${pct(delta, 2)} | ${e2.map((e) => pct(e.plain[i].rms)).join(' | ')} | ${e2.map((e) => pct(e.aligned[i].rms)).join(' | ')} |`);
+  });
+  results('e2', 'one control point moved by δ', md);
+  linePlot('e2.svg', 'E2: one control point moved by δ', 'δ / diagonal', 'Shape distance (RMS / diagonal)',
+    e2.flatMap(({ name, plain, aligned }, i) => [
+      { label: name, color: LINE_COLORS[i], dashed: false, points: plain.map((r) => [r.delta, r.rms] as [number, number]) },
+      { label: `${name}, lined up`, color: LINE_COLORS[i], dashed: true, points: aligned.map((r) => [r.delta, r.rms] as [number, number]) },
+    ]), false);
+}
+
+// ---------------------------------------------------------
+// E3: the same shape in another form
+// ---------------------------------------------------------
+
+const E3_TARGETS: [string, ControlNet][] = [['Level 1', level1().target], ['Ball', shape('ball')], ['Vase', shape('vase')], ['Car', shape('car')]];
+const E3_FACTORS = [0.5, 2, 4]; // inside the game's weight range 0.1 … 5
+
+if (selected.has('e3')) {
+  const e3: { name: string; noise: number; tolerance: number; rows: E3Row[] }[] = [];
+  for (const [name, net] of E3_TARGETS) {
+    const t0 = performance.now();
+    const noise = shapeDistance(net, net, { res: RES, learnerShift: 0.5 }).rms;
+    const variants = [...knotVariants(net), ...E3_FACTORS.map((c) => ({ label: `all weights × ${c}`, net: scaledWeights(net, c) }))];
+    const rows = e3Rows(net, variants, RES);
+    e3.push({ name, noise, tolerance: tolerance(noise), rows });
+    log(`E3 ${name}: ${rows.length} variants (${seconds(t0)})`);
+  }
+
+  csv('e3.csv', 'target,variant,rms,hausdorff,noise_floor,tolerance,parameter_comparison',
+    e3.flatMap(({ name, noise, tolerance: tau, rows }) => rows.map((r) => `${name},${r.variant},${r.rms},${r.hausdorff},${noise},${tau},${r.parameter}`)));
+  const md = [
+    `Error grid ${RES}. The Learner is the Target itself, rewritten: knots inserted (\`insertKnot\`), or every weight multiplied by c.`,
+    'Shape distance: the app\'s grader (Best fit, then nearest triangle). Parameter comparison: `compareParameterNets`.',
+    '',
+    '| Target | variant | Shape distance (RMS) | max gap | Noise floor | τ | Parameter comparison |',
+    '| --- | --- | ---: | ---: | ---: | ---: | --- |',
+  ];
+  for (const { name, noise, tolerance: tau, rows } of e3) {
+    for (const r of rows) md.push(`| ${name} | ${r.variant} | ${sci(r.rms)} | ${sci(r.hausdorff)} | ${pct(noise)} | ${pct(tau, 2)} | ${r.parameter} |`);
+  }
+  results('e3', 'the same shape in another form', md);
+}
+
+// ---------------------------------------------------------
+// E4: do the two rankings agree?
+// ---------------------------------------------------------
+
+const E4_TASKS: [string, string][] = [['Level 1', 'level1'], ['Weights', 'weights'], ['Leaf', 'leaf'], ['Tent', 'tent'], ['Vase', 'vase']];
+const E4_COUNT = Number(process.env.E4_COUNT ?? 40); // E4_COUNT=3 for a quick trial run
+const E4_SEED = 20261210;
+const KINDS: MistakeKind[] = ['local', 'weights', 'whole'];
+
+if (selected.has('e4')) {
+  const e4: { name: string; rows: E4Row[] }[] = [];
+  E4_TASKS.forEach(([name, id], i) => {
+    const t0 = performance.now();
+    const rows = e4Rows(task(id), E4_COUNT, E4_SEED + i, RES);
+    e4.push({ name, rows });
+    log(`E4 ${name}: ${rows.length} surfaces (${seconds(t0)})`);
+  });
+  const correlations = (rows: E4Row[]) => {
+    const p = rows.map((r) => r.parameter);
+    return {
+      rhoPlain: spearman(p, rows.map((r) => r.rms)), tauPlain: kendall(p, rows.map((r) => r.rms)),
+      rhoAligned: spearman(p, rows.map((r) => r.rmsAligned)), tauAligned: kendall(p, rows.map((r) => r.rmsAligned)),
+    };
+  };
+
+  csv('e4.csv', 'target,kind,parameter_distance,rms,rms_lined_up',
+    e4.flatMap(({ name, rows }) => rows.map((r) => `${name},${r.kind},${r.parameter},${r.rms},${r.rmsAligned}`)));
+  const f = (x: number) => x.toFixed(2);
+  const md = [
+    `${E4_COUNT} wrong surfaces per Target with its Layout (a third each: local, weights, whole; seeded, reproducible), error grid ${RES}.`,
+    'Parameter distance: RMS over the control points of (move / diagonal) and |ln(w / w_Target)|. Rank correlation of the',
+    'parameter distance with the Shape distance, not lined up and lined up (the app\'s grader).', '',
+    '![E4](e4.svg)', '',
+    '| Target | ρ, not lined up | τ, not lined up | ρ, lined up | τ, lined up |',
+    '| --- | ---: | ---: | ---: | ---: |',
+  ];
+  for (const { name, rows } of e4) {
+    const c = correlations(rows);
+    md.push(`| ${name} | ${f(c.rhoPlain)} | ${f(c.tauPlain)} | ${f(c.rhoAligned)} | ${f(c.tauAligned)} |`);
+  }
+  md.push('', 'By kind of mistake, all Targets together (Spearman ρ):', '',
+    '| kind | surfaces | ρ, not lined up | ρ, lined up |', '| --- | ---: | ---: | ---: |');
+  for (const kind of KINDS) {
+    const rows = e4.flatMap((e) => e.rows.filter((r) => r.kind === kind));
+    const c = correlations(rows);
+    md.push(`| ${kind} | ${rows.length} | ${f(c.rhoPlain)} | ${f(c.rhoAligned)} |`);
+  }
+  md.push('', 'By kind of mistake, per Target (Spearman ρ, lined up):', '',
+    `| Target | ${KINDS.join(' | ')} |`, `| --- | ${KINDS.map(() => '---:').join(' | ')} |`);
+  for (const { name, rows } of e4) {
+    md.push(`| ${name} | ${KINDS.map((k) => f(correlations(rows.filter((r) => r.kind === k)).rhoAligned)).join(' | ')} |`);
+  }
+  results('e4', 'do the two rankings agree?', md);
+
+  // scatter plot: parameter distance against the Shape distance (lined up), log–log, colour = kind, marker = Target
+  const H = 440;
+  const KIND_COLORS: Record<MistakeKind, string> = { local: '#2a6fdb', weights: '#e0702b', whole: '#2e9e5b' };
+  const MARKERS = ['circle', 'square', 'triangle', 'diamond', 'cross'];
+  const pts = e4.flatMap(({ rows }, t) => rows.map((r) => ({ x: r.parameter, y: r.rmsAligned, kind: r.kind, t }))).filter((p) => p.x > 0 && p.y > 0);
+  const lx = pts.map((p) => Math.log10(p.x)), ly = pts.map((p) => Math.log10(p.y));
+  const [x0, x1, y0, y1] = [Math.floor(Math.min(...lx)), Math.ceil(Math.max(...lx)), Math.floor(Math.min(...ly)), Math.ceil(Math.max(...ly))];
+  const px = (x: number) => L + ((Math.log10(x) - x0) / (x1 - x0)) * (W - L - R);
+  const py = (y: number) => H - B - ((Math.log10(y) - y0) / (y1 - y0)) * (H - T - B);
+  const marker = (name: string, x: number, y: number, color: string) => {
+    const s = 3.5;
+    switch (name) {
+      case 'square': return `<rect x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" fill="${color}" fill-opacity="0.75"/>`;
+      case 'triangle': return `<polygon points="${x},${y - s - 1} ${x - s - 0.5},${y + s} ${x + s + 0.5},${y + s}" fill="${color}" fill-opacity="0.75"/>`;
+      case 'diamond': return `<polygon points="${x},${y - s - 1} ${x + s + 1},${y} ${x},${y + s + 1} ${x - s - 1},${y}" fill="${color}" fill-opacity="0.75"/>`;
+      case 'cross': return `<path d="M${x - s} ${y - s}L${x + s} ${y + s}M${x - s} ${y + s}L${x + s} ${y - s}" stroke="${color}" stroke-width="2"/>`;
+      default: return `<circle cx="${x}" cy="${y}" r="${s}" fill="${color}" fill-opacity="0.75"/>`;
+    }
+  };
+  const svg = frame(H, 'E4: parameter distance against the Shape distance (lined up)', 'parameter distance (normalised)',
+    'Shape distance, lined up (RMS / diagonal)', { from: x0, to: x1, step: 1, label: superscript }, { from: y0, to: y1, step: 1, label: superscript });
+  for (const p of pts) svg.push(marker(MARKERS[p.t], +px(p.x).toFixed(1), +py(p.y).toFixed(1), KIND_COLORS[p.kind]));
+  let legendY = T + 10;
+  for (const kind of KINDS) {
+    svg.push(`<circle cx="${W - R + 20}" cy="${legendY}" r="4" fill="${KIND_COLORS[kind]}"/>`, `<text x="${W - R + 32}" y="${legendY + 4}">${kind}</text>`);
+    legendY += 18;
+  }
+  legendY += 8;
+  E4_TASKS.forEach(([name], t) => {
+    svg.push(marker(MARKERS[t], W - R + 20, legendY, '#555'), `<text x="${W - R + 32}" y="${legendY + 4}">${name}</text>`);
+    legendY += 18;
+  });
+  svg.push('</svg>');
+  write('e4.svg', svg);
+}
+
+log(`wrote ${[...selected].join(', ')} to ${OUT.pathname}`);

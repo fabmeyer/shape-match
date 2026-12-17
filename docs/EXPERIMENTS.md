@@ -6,10 +6,11 @@ the surface moves away from the solution? E3: does it see the shape rather than 
 Parameter comparison is possible, do the two agree? All run on the CPU reference (`src/shapeDistance.ts`), which the GPU
 error pass matches to f32 rounding (`src/errorPass.gpu.test.ts`).
 
-Run E1 and E2 with `node scripts/experiments.ts` (about 3 minutes), E3 and E4 with
-`node scripts/experiments-e3e4.ts` (about 25 minutes; `E4_COUNT=3` for a quick trial). They write the raw numbers,
-the tables and the plots to [docs/experiments/](experiments/results.md) ([E3 and E4](experiments/results-e3-e4.md)). All distances are RMS divided by the Target's
-bounding-box diagonal, as in the app.
+Run them with `node scripts/experiments.ts` (all four, about 30 minutes) or name the ones to run, such as
+`node scripts/experiments.ts e1 e2` (E1 and E2 take about 3 minutes, E3 and E4 about 25; `E4_COUNT=3` for a quick
+trial of E4). Each writes its raw numbers, table and plot to docs/experiments/: [E1](experiments/results-e1.md),
+[E2](experiments/results-e2.md), [E3](experiments/results-e3.md), [E4](experiments/results-e4.md). All distances are
+RMS divided by the Target's bounding-box diagonal, as in the app.
 
 ## E1: Noise floor against the sample spacing
 
@@ -92,7 +93,7 @@ cannot compare at all.
 | Vase | 5 × 10⁻⁹ | 5 × 10⁻¹⁸ | 0.030 % | 0.20 % | knots: not comparable; weights: 0.21 – 1.25 |
 | Car | 5 × 10⁻¹⁰ | 5 × 10⁻¹⁸ | 0.039 % | 0.20 % | knots: not comparable; weights: 0.23 – 1.37 |
 
-(all variants: [results-e3-e4.md](experiments/results-e3-e4.md); distances divided by the diagonal)
+(all variants: [results-e3.md](experiments/results-e3.md); distances divided by the diagonal)
 
 **Result: as expected.** The Shape distance of every rewritten surface is 10⁻⁹ or less, five orders of magnitude
 below the Noise floor and six below τ: the grader sees the same shape and gives three Stars. What is left is
@@ -125,12 +126,53 @@ the parameter distance counts every control point the same.
 
 ![E4](experiments/e4.svg)
 
-**Result.** *To be filled in from `docs/experiments/results-e3-e4.md` after the full run.*
+**Result.** *To be filled in from `docs/experiments/results-e4.md` after the full run.*
+
+## Timing (plan §3.2)
+
+**Setup.** The developer page `timing.html` on one laptop with two GPUs: an Intel Xe-LPG (integrated, reported as
+"intel xe-lpg") and an NVIDIA RTX 500 Ada Generation Laptop GPU (reported as "nvidia lovelace"), Chrome 159 on
+Windows 11, on mains power, Windows power mode "best performance". Level 1 and the car, error grid 32², 64² and
+128²: the app's grader (nearest point, lined up, 8 ICP steps) and the evaluate pass, 100 runs each after 5 warm-up
+runs, interleaved in rounds. The error pass ran as one compute pass per phase, timed with `timestamp-query`. The
+NVIDIA run used the driver's "prefer maximum performance" and unrounded timestamps (Chrome's WebGPU Developer
+Features); the Intel run's timestamps are rounded to 0.1 ms. The CPU baseline is the same grader in JavaScript on
+one thread (`shapeDistance.ts`), 100 runs at 32² and 20 at 64².
+Wall time: from the upload of the control points to the numbers on the CPU, the readback included.
+
+![Timing](experiments/timing.svg)
+
+| Error pass, median wall time | 32² | 64² (the app) | 128² |
+| --- | ---: | ---: | ---: |
+| Level 1, Intel | 15.6 ms | 50.0 ms | 259 ms |
+| Level 1, NVIDIA | 8.5 ms | 21.9 ms | 215 ms |
+| Car, Intel | 23.2 ms | 60.0 ms | 293 ms |
+| Car, NVIDIA | 11.5 ms | 27.5 ms | 258 ms |
+| Level 1, CPU | 513 ms | 5 988 ms | – |
+| Car, CPU | 848 ms | 6 223 ms | – |
+
+(all numbers, IQR and phases: [timing.md](experiments/timing.md); raw runs: [timing/](experiments/timing/))
+
+**Result.**
+- **Fast enough for live grading.** On the app's 64² grid one measurement takes 22–28 ms on the NVIDIA GPU and
+  50–60 ms on the Intel GPU, so the Match and the heatmap follow an edit within a few frames. The GPU and the CPU
+  give the same Shape distance (largest difference 10⁻⁸ of the diagonal).
+- **The GPU is 100–270 times faster than the CPU** at 64² (Intel 104–120×, NVIDIA 226–273×), 33–74 times at 32².
+- **ICP is about 80 % of the time**, the final distance pass about 20 %; tessellation, the first best fit and
+  the reduction take 0.01–0.05 ms each (NVIDIA). Both are the brute-force nearest-triangle search, every sample against every
+  triangle: four times the samples cost about ten times the time from 64² to 128².
+- **At 128² both GPUs are almost equally fast** (215–293 ms), although the NVIDIA GPU is twice as fast at 64².
+  It is not a power setting: a first NVIDIA run without "maximum performance" gave the same times within 3 %. The
+  likely limit is memory access in the brute-force search, which we have not verified. A spatial grid or a BVH for
+  the search would help both GPUs and is the obvious next step if a finer error grid is needed.
+- **The evaluate pass is negligible**: 0.01–0.03 ms on the NVIDIA GPU, below the 0.1 ms resolution on the Intel
+  GPU. Its wall time of about 3 ms is mostly waiting for the GPU's signal that the work is done.
 
 ## Limits
 
-- CPU reference only. The GPU error pass computes the same numbers (checked by the GPU tests), but it is not
-  timed here (performance is §3.2, issue #14).
+- E1–E4 ran on the CPU reference. The GPU error pass computes the same numbers (checked by the GPU tests and in
+  the timing study).
+- The timing study ran on one laptop and one browser; the timestamps are rounded to 0.1 ms.
 - E4's parameter distance is one reasonable normalisation, not the only one; another weighting of points against
   weights would give other ρ values. Its wrong surfaces are random, not the mistakes real learners make.
 - E2 moves one point, the middle one, outwards. Other points or directions give other slopes. The behaviour (a

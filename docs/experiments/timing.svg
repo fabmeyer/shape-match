@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="640" height="420" fill="#fff"/>
+<text x="70" y="18" font-size="14" font-weight="bold">Error pass: median time against the number of samples</text>
+<line x1="70" y1="30" x2="70" y2="370" stroke="#ddd"/>
+<text x="70" y="386" text-anchor="middle">10³</text>
+<line x1="260" y1="30" x2="260" y2="370" stroke="#ddd"/>
+<text x="260" y="386" text-anchor="middle">10⁴</text>
+<line x1="450" y1="30" x2="450" y2="370" stroke="#ddd"/>
+<text x="450" y="386" text-anchor="middle">10⁵</text>
+<line x1="70" y1="370" x2="450" y2="370" stroke="#ddd"/>
+<text x="64" y="374" text-anchor="end">10⁰</text>
+<line x1="70" y1="285" x2="450" y2="285" stroke="#ddd"/>
+<text x="64" y="289" text-anchor="end">10¹</text>
+<line x1="70" y1="200" x2="450" y2="200" stroke="#ddd"/>
+<text x="64" y="204" text-anchor="end">10²</text>
+<line x1="70" y1="115" x2="450" y2="115" stroke="#ddd"/>
+<text x="64" y="119" text-anchor="end">10³</text>
+<line x1="70" y1="30" x2="450" y2="30" stroke="#ddd"/>
+<text x="64" y="34" text-anchor="end">10⁴</text>
+<text x="260" y="408" text-anchor="middle">samples per surface (res_u × res_v)</text>
+<text transform="translate(16 200) rotate(-90)" text-anchor="middle">ms (wall, median)</text>
+<polyline fill="none" stroke="#2a6fdb" stroke-width="2" points="82.0,268.6 186.3,225.6 303.3,164.9"/>
+<circle cx="82.0" cy="268.6" r="2.5" fill="#2a6fdb"/>
+<circle cx="186.3" cy="225.6" r="2.5" fill="#2a6fdb"/>
+<circle cx="303.3" cy="164.9" r="2.5" fill="#2a6fdb"/>
+<line x1="462" y1="40" x2="486" y2="40" stroke="#2a6fdb" stroke-width="2"/>
+<text x="492" y="44">Intel xe-lpg, level1</text>
+<polyline fill="none" stroke="#2a6fdb" stroke-width="2" stroke-dasharray="6 4" points="115.1,254.0 198.6,218.9 313.0,160.3"/>
+<circle cx="115.1" cy="254.0" r="2.5" fill="#2a6fdb"/>
+<circle cx="198.6" cy="218.9" r="2.5" fill="#2a6fdb"/>
+<circle cx="313.0" cy="160.3" r="2.5" fill="#2a6fdb"/>
+<line x1="462" y1="58" x2="486" y2="58" stroke="#2a6fdb" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="492" y="62">Intel xe-lpg, car</text>
+<polyline fill="none" stroke="#e0702b" stroke-width="2" points="82.0,291.0 186.3,256.1 303.3,171.8"/>
+<circle cx="82.0" cy="291.0" r="2.5" fill="#e0702b"/>
+<circle cx="186.3" cy="256.1" r="2.5" fill="#e0702b"/>
+<circle cx="303.3" cy="171.8" r="2.5" fill="#e0702b"/>
+<line x1="462" y1="76" x2="486" y2="76" stroke="#e0702b" stroke-width="2"/>
+<text x="492" y="80">NVIDIA RTX, level1</text>
+<polyline fill="none" stroke="#e0702b" stroke-width="2" stroke-dasharray="6 4" points="115.1,279.8 198.6,247.7 313.0,164.9"/>
+<circle cx="115.1" cy="279.8" r="2.5" fill="#e0702b"/>
+<circle cx="198.6" cy="247.7" r="2.5" fill="#e0702b"/>
+<circle cx="313.0" cy="164.9" r="2.5" fill="#e0702b"/>
+<line x1="462" y1="94" x2="486" y2="94" stroke="#e0702b" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="492" y="98">NVIDIA RTX, car</text>
+<polyline fill="none" stroke="#666" stroke-width="2" points="82.0,139.6 186.3,48.9"/>
+<circle cx="82.0" cy="139.6" r="2.5" fill="#666"/>
+<circle cx="186.3" cy="48.9" r="2.5" fill="#666"/>
+<line x1="462" y1="112" x2="486" y2="112" stroke="#666" stroke-width="2"/>
+<text x="492" y="116">CPU, level1</text>
+<polyline fill="none" stroke="#666" stroke-width="2" stroke-dasharray="6 4" points="115.1,121.1 198.6,47.5"/>
+<circle cx="115.1" cy="121.1" r="2.5" fill="#666"/>
+<circle cx="198.6" cy="47.5" r="2.5" fill="#666"/>
+<line x1="462" y1="130" x2="486" y2="130" stroke="#666" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="492" y="134">CPU, car</text>
+</svg>

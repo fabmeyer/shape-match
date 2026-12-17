@@ -291,6 +291,28 @@ addresses, to an owner-readable file: keep it private and delete it when no
 longer needed. Run the wipe when no one is playing; rows written during the
 wipe are removed in a repeat pass.
 
+### Wiping the local development data
+
+[`api/scripts/wipe-local-database.ts`](../api/scripts/wipe-local-database.ts) does
+the same for the tables that the local API (`localhost:7071`) uses, so local
+testing can start again from zero. It reads `TABLE_ENDPOINT` and the three table
+names from `api/local.settings.json` (`--settings FILE` picks another file),
+signs in like the local API with `DefaultAzureCredential` (your `az login`), and
+does not touch any firewall. An Azurite endpoint (`http://127.0.0.1:10002/...`)
+works too, using Azurite's well-known development key. Check the printed endpoint
+before confirming: if `local.settings.json` points at production, this wipes
+production.
+
+```bash
+cd api
+npm run wipe-local-database -- --dry-run   # counts only
+npm run wipe-local-database                # asks for the storage account name
+```
+
+`--backup FILE` and `--confirm NAME` work as above. Stop `func start` first, then
+reload the game in the browser: cached progress is discarded, and you sign up
+again.
+
 ## Cost and shutdown
 
 The plan targets a CHF 20 monthly alert budget. Flex Consumption can scale to

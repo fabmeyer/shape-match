@@ -2,12 +2,11 @@
 // Usage: node api/scripts/wipe-database.ts --resource-group RG --function-app APP [--dry-run] [--backup FILE]
 // See docs/DEPLOYMENT.md ("Wiping all player data") for prerequisites.
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { AzureCliCredential } from '@azure/identity';
-import { TableClient, type TransactionAction } from '@azure/data-tables';
-import { listRows, wipeTables, withFirewallOpening, type Row, type WipeTable } from './wipeDatabase.ts';
+import { TableClient } from '@azure/data-tables';
+import { listRows, withFirewallOpening, type WipeTable } from './wipeDatabase.ts';
+import { noDataAccess, runWipe, status, wipeTable } from './wipeRunner.ts';
 
 const { values: args } = parseArgs({
   options: {
@@ -31,32 +30,6 @@ function az(command: string[]): unknown {
   return out.trim() ? JSON.parse(out) : undefined;
 }
 
-function status(error: unknown): { statusCode?: number; code?: string } {
-  return error && typeof error === 'object' ? error as { statusCode?: number; code?: string } : {};
-}
-
-function wipeTable(client: TableClient, name: string): WipeTable {
-  return {
-    name,
-    async *list() {
-      for await (const entity of client.listEntities<Record<string, unknown>>()) {
-        yield { partitionKey: entity.partitionKey ?? '', rowKey: entity.rowKey ?? '', entity };
-      }
-    },
-    async deleteRows(partitionKey, rowKeys) {
-      const actions: TransactionAction[] = rowKeys.map((rowKey) => ['delete', { partitionKey, rowKey }]);
-      try {
-        await client.submitTransaction(actions);
-      } catch {
-        // A row deleted meanwhile fails the whole transaction; delete one by one instead.
-        for (const rowKey of rowKeys) {
-          try { await client.deleteEntity(partitionKey, rowKey); } catch (error) { if (status(error).statusCode !== 404) throw error; }
-        }
-      }
-    },
-  };
-}
-
 // The firewall rule takes a short while to apply; until then the service answers 403 AuthorizationFailure.
 async function waitForAccess(table: WipeTable): Promise<void> {
   for (let attempt = 1; ; attempt++) {
@@ -67,8 +40,7 @@ async function waitForAccess(table: WipeTable): Promise<void> {
       const { statusCode } = status(error);
       const text = `${status(error).code ?? ''} ${error instanceof Error ? error.message : ''}`;
       if (statusCode === 403 && text.includes('AuthorizationPermissionMismatch')) {
-        throw new Error('Your Azure login has no data access to the tables. Grant it "Storage Table Data Contributor" on the '
-          + 'data storage account (see docs/DEPLOYMENT.md) and wait a few minutes for the role to apply.');
+        throw new Error(noDataAccess);
       }
       if (statusCode !== 403 || attempt >= 12) throw error;
       console.log('Waiting for the firewall rule to apply…');
@@ -100,29 +72,7 @@ async function main(): Promise<void> {
 
   await withFirewallOpening(az, resourceGroup, account, ip, async () => {
     await waitForAccess(tables[0]);
-    const rows = new Map<string, Row[]>();
-    for (const table of tables) rows.set(table.name, await listRows(table));
-    let total = 0;
-    for (const [name, list] of rows) { console.log(`${name}: ${list.length} rows`); total += list.length; }
-
-    if (args.backup) {
-      const data = Object.fromEntries([...rows].map(([name, list]) => [name, list.map((row) => row.entity)]));
-      writeFileSync(args.backup, JSON.stringify(data, null, 2), { mode: 0o600 });
-      console.log(`Backup written to ${args.backup}. It contains email addresses: keep it private and delete it when done.`);
-    }
-    if (args['dry-run']) { console.log('Dry run: nothing deleted.'); return; }
-    if (!total) { console.log('The tables are already empty.'); return; }
-
-    let answer = args.confirm;
-    if (answer === undefined) {
-      const prompt = createInterface({ input: process.stdin, output: process.stdout });
-      answer = await prompt.question(`This permanently deletes all ${total} rows. Type the storage account name (${account}) to continue: `);
-      prompt.close();
-    }
-    if (answer.trim() !== account) { console.log('Not confirmed: nothing deleted.'); return; }
-
-    const deleted = await wipeTables(tables, console.log);
-    console.log(`Done: ${deleted} rows deleted. All players start from zero and must sign up again.`);
+    await runWipe(tables, account, { dryRun: args['dry-run'], backup: args.backup, confirm: args.confirm });
   }, console.log);
 }
 

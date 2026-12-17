@@ -156,6 +156,7 @@ are imported with `?raw`.
 | `src/bootstrap.ts`, `src/cloudProgress.ts` | Email login, account UI, pending cloud saves and retries |
 | `api/`, `shared/account.ts` | Authenticated account API, Table Storage, shared validation and merges |
 | `api/scripts/wipe-database.ts` | Deletes all player data and logins: state zero ([deployment docs](docs/DEPLOYMENT.md#wiping-all-player-data)) |
+| `api/scripts/wipe-local-database.ts` | Same for the local development tables in `api/local.settings.json` ([deployment docs](docs/DEPLOYMENT.md#wiping-the-local-development-data)) |
 | `src/game.ts`, `src/resultScreen.ts`, `src/game.css` | Game screens: Title, Board, Order, Result after a Hand-in |
 | `src/tutorial.ts` | Guided Level 1 with lessons, tutorial state and the weight, basis and crease illustrations |
 | `src/gridMesh.ts` | Render-grid triangles and their wireframe edges |

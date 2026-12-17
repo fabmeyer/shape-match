@@ -9,6 +9,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
     "wipe-database": "node scripts/wipe-database.ts",
+    "wipe-local-database": "node scripts/wipe-local-database.ts",
     "start": "func start"
   },
   "dependencies": {

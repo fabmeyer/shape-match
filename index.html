@@ -58,6 +58,16 @@
     body.matching #gpuCanvas, body.matching #toolbar, body.matching #side { pointer-events: none; }
     #toolbar .icon-button:disabled { background: transparent; border-color: #333844; color: #5c606b; }
     #toolbar .icon-button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
+    /* the way back to the Board: a purple outline pill (the Board screen's purple), apart from the tools */
+    #toolbar .nav-back button {
+      display: inline-flex; align-items: center; gap: 4px; padding: 6px 13px 6px 8px;
+      border: 1px solid #8b5cf6; border-radius: 999px; background: rgba(139, 92, 246, 0.12);
+      color: #e9e2ff; font-weight: 600;
+    }
+    #toolbar .nav-back button svg { width: 16px; height: 16px; flex: none; color: #b69cff; }
+    #toolbar .nav-back button:hover:not(:disabled) { background: rgba(139, 92, 246, 0.28); }
+    #toolbar .nav-back button:focus-visible { outline: 2px solid #b69cff; outline-offset: 2px; }
+    .nav-divider { width: 1px; height: 26px; margin: 0 2px; background: #3a3f4b; }
     .icon-button svg { width: 18px; height: 18px; }
 
     /* on/off switch: a checkbox styled as a sliding toggle */
@@ -326,9 +336,14 @@
   <div id="matchStatus" role="status" aria-live="polite" hidden></div>
 
   <div id="toolbar">
-    <div class="group">
-      <button id="toBoard" title="Back to the Board with all Levels">Board</button>
-    </div>
+    <!-- leaves the Level, so it looks like the game's way back (purple, a pill), not like a tool for this view -->
+    <nav class="nav-back" aria-label="Game">
+      <button id="toBoard" type="button" title="Back to the Board with all Levels">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        Board
+      </button>
+    </nav>
+    <span class="nav-divider" aria-hidden="true"></span>
     <div id="view" class="group" role="group" aria-label="View">
       <!-- each view shows a small cube with the face you look at filled (Perspective: all faces, lightly) -->
       <button data-view="perspective" aria-pressed="true" title="Free 3D view (drag on an empty spot to rotate)"><svg class="view-icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 9 9 4h11l-5 5z" fill="currentColor" fill-opacity="0.2"/><path d="M15 9l5-5v11l-5 5z" fill="currentColor" fill-opacity="0.2"/><path d="M4 9h11v11H4z" fill="currentColor" fill-opacity="0.2"/></svg><span class="view-label">Perspective</span></button>
@@ -383,7 +398,12 @@
         <span class="track"></span>
         Influence
       </label>
-      <label class="switch" title="Colour your surface by how far it is from the target: your colour = within the Tolerance, yellow to red = further off">
+      <label class="switch" title="After you move a point or change a weight: a faint grey copy of your surface as it was before, fading out shortly after you let go">
+        <input id="toggleGhost" type="checkbox" role="switch" checked>
+        <span class="track"></span>
+        Ghost
+      </label>
+      <label class="switch" title="Colour your surface by how far it is from the target: your colour = within the tolerance, yellow to red = further off">
         <input id="toggleHeatmap" type="checkbox" role="switch" checked>
         <span class="track"></span>
         Heatmap
@@ -413,12 +433,12 @@
         <span class="track"></span>
         Tessellation
       </label>
-      <label class="switch" title="Place the Target over your surface using the grader's Best fit">
+      <label class="switch" title="Place the target over your surface using the grader's best fit">
         <input id="toggleOverlay" type="checkbox" role="switch">
         <span class="track"></span>
         Overlay
       </label>
-      <label class="switch" title="Show the Target in a small window in the corner instead of beside your surface">
+      <label class="switch" title="Show the target in a small window in the corner instead of beside your surface">
         <input id="toggleTargetPreview" type="checkbox" role="switch">
         <span class="track"></span>
         Target preview
@@ -640,7 +660,7 @@
         </table>
         <p class="muted">GPU time per pass from timestamp queries, the mean of the last 30 passes. The evaluate pass
           tessellates the surfaces on the render grid and runs only when a net changes; the error pass measures
-          the Shape distance on the error grid. The browser may round timestamps (Chrome: to 0.1 ms).</p>
+          the shape distance on the error grid. The browser may round timestamps (Chrome: to 0.1 ms).</p>
       </details>
     </section>
 
@@ -653,13 +673,13 @@
           <span id="reportStatus" class="muted"></span>
         </p>
         <textarea id="reportText" class="report-text" rows="8" readonly hidden></textarea>
-        <p><button id="snapSolution" class="panel-button" title="Set your surface to the Target (can be undone), to try Hand in and the Result screen">Snap to solution</button></p>
+        <p><button id="snapSolution" class="panel-button" title="Set your surface to the target (can be undone), to try Hand in and the result screen">Snap to solution</button></p>
         <label class="row muted">Start seed
           <input id="startSeed" type="number" min="0" max="4294967295" step="1">
         </label>
         <p><button id="replaySeed" class="panel-button" type="button">Start again with seed</button></p>
         <p id="seedStatus" role="status" hidden></p>
-        <label class="row muted" title="How the Shape distance is measured. Nearest point: every sample to the nearest triangle of the other surface (ADR 0002). Same grid point: sample (i, j) against sample (i, j), the teacher's simpler idea. Lined up: your surface is first turned and moved into its best fit. Nearest point, lined up (the default) grades the shape only">
+        <label class="row muted" title="How the shape distance is measured. Nearest point: every sample to the nearest triangle of the other surface (ADR 0002). Same grid point: sample (i, j) against sample (i, j), the teacher's simpler idea. Lined up: your surface is first turned and moved into its best fit. Nearest point, lined up (the default) grades the shape only">
           Grader
           <select id="metric">
             <option value="nearest-aligned">Nearest point, lined up</option>
@@ -710,7 +730,7 @@
   <!-- heatmap legend (heatLegend.ts): the colours of the heatmap, shown while the heatmap is on -->
   <div id="heatLegend" role="note" aria-label="Heatmap legend" hidden>
     <div class="heat-legend-head">
-      <span>Distance to the Target</span>
+      <span>Distance to the target</span>
       <span class="heat-legend-buttons">
         <button type="button" class="heat-legend-info" title="How is the distance calculated?" aria-label="How the distance is calculated" aria-expanded="false" aria-controls="heatLegendExplain">i</button>
         <button type="button" class="heat-legend-close" title="Hide the legend (the Show menu brings it back)" aria-label="Hide the heatmap legend">×</button>
@@ -719,9 +739,9 @@
     <div id="heatLegendExplain" class="heat-legend-explain" role="dialog" aria-label="How the distance is calculated" hidden>
       <h3>How the distance is calculated</h3>
       <ol>
-        <li><b>Lined up first.</b> Your surface is turned and moved onto the Target (the Best fit). Where it stands and how it is turned don't count; its size does.</li>
-        <li><b>Both ways.</b> Every point of your surface gets its distance to the nearest point on the Target, and every point of the Target its distance to your surface. So a missing part counts too.</li>
-        <li><b>One number.</b> The average gap (root mean square), each point weighted by the area it stands for, in % of the Target's size (the diagonal of its bounding box). The Match and the Stars come from this number.</li>
+        <li><b>Lined up first.</b> Your surface is turned and moved onto the target (the best fit). Where it stands and how it is turned don't count; its size does.</li>
+        <li><b>Both ways.</b> Every point of your surface gets its distance to the nearest point on the target, and every point of the target its distance to your surface. So a missing part counts too.</li>
+        <li><b>One number.</b> The average gap (root mean square), each point weighted by the area it stands for, in % of the target's size (the diagonal of its bounding box). The Match and the Stars come from this number.</li>
       </ol>
       <p>The colours show the gap at each spot of your surface. Because the Stars use the average, a small spot can still be off with three Stars.</p>
     </div>
@@ -729,11 +749,11 @@
     <div class="heat-legend-bar" aria-hidden="true"></div>
     <div class="heat-legend-marks"></div>
     <div class="heat-legend-limits"></div>
-    <div class="heat-legend-note">yellow to red: further off. In % of the Target's size</div>
+    <div class="heat-legend-note">yellow to red: further off. In % of the target's size</div>
   </div>
 
   <div id="targetPreviewBox" aria-label="Target preview" hidden>
-    <canvas id="targetPreview" aria-label="3D Target preview"></canvas>
+    <canvas id="targetPreview" aria-label="3D target preview"></canvas>
     <span>Target</span>
   </div>
 

@@ -27,6 +27,7 @@ import { accountSession } from './accountSession.ts';
 import { buildReport, debugLog, errorMessage, netToData } from './debugLog.ts';
 import { buildWalkers, MAX_SEGMENTS, SEGMENT_FLOATS } from './walkers.ts';
 import { overlayTargetModel } from './overlay.ts';
+import { ghostFade, leavesGhost } from './ghost.ts';
 import { previewCamera, targetBounds } from './targetPreview.ts';
 import { HeatLegend, LEARNER_COLOUR } from './heatLegend.ts';
 import { PanelTabs } from './panelTabs.ts';
@@ -151,6 +152,23 @@ const surfaceHeatPipeline = surfacePipelineWith('fs_heat');
 const surfaceGhostPipeline = surfacePipelineWith('fs_ghost');
 const surfaceWirePipeline = surfacePipelineWith('fs_wire');
 
+// the ghost of the Learner surface before a change (ghost.ts): see-through, a third vertex buffer brings the
+// current surface's positions; one pipeline in front of the current surface, a fainter one behind it
+function beforePipeline(behind: boolean): GPURenderPipeline {
+  const positions = (shaderLocation: number) => ({ arrayStride: 16, attributes: [{ shaderLocation, offset: 0, format: 'float32x4' as const }] });
+  return device.createRenderPipeline({
+    label: behind ? 'ghost behind' : 'ghost',
+    layout: 'auto',
+    vertex: { module: surfaceModule, entryPoint: 'vs_before', buffers: [positions(0), positions(1), positions(2)] },
+    fragment: {
+      module: surfaceModule, entryPoint: 'fs_before', constants: { BEHIND: behind ? 1 : 0 },
+      targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }],
+    },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: behind ? 'greater' : 'less-equal' },
+  });
+}
+
 const pointsModule = device.createShaderModule({ label: 'points', code: pointsCode });
 const pointsPipeline = device.createRenderPipeline({
   label: 'control points',
@@ -215,6 +233,8 @@ const pipelines: SurfacePipelines = {
   surfaceHeat: surfaceHeatPipeline,
   surfaceGhost: surfaceGhostPipeline,
   surfaceWire: surfaceWirePipeline,
+  before: beforePipeline(false),
+  beforeBehind: beforePipeline(true),
   points: pointsPipeline,
   polygon: polygonPipeline,
   stems: stemsPipeline,
@@ -236,6 +256,7 @@ function colorBuffer(label: string, rgb: [number, number, number]): GPUBuffer {
 const learnerColorBuffer = colorBuffer('learner colour', LEARNER_COLOUR);
 const targetColorBuffer = colorBuffer('target colour', [0.85, 0.58, 0.38]);
 const previewColorBuffer = colorBuffer('Target preview colour', [0.85, 0.58, 0.38]);
+const ghostColorBuffer = colorBuffer('ghost colour', [0.82, 0.84, 0.88]); // neutral grey; alpha = how strongly it shows
 
 // ---------------------------------------------------------
 // Buffers that don't depend on the Layout
@@ -467,7 +488,7 @@ async function handIn() {
     game.handIn(task, grade);
   } catch (e) {
     endMatchShow();
-    distanceInfo.textContent = `Shape match check failed: ${errorMessage(e)}`;
+    distanceInfo.textContent = `The shape check failed: ${errorMessage(e)}`;
     debugLog.log('error', { in: 'hand-in', message: errorMessage(e) });
   } finally {
     setMatchStatus('');
@@ -499,6 +520,7 @@ let net: ControlNet = cloneNet(task.start); // the Learner surface
 let learner: SurfaceGpu | undefined;
 let target: SurfaceGpu | undefined;
 let previewTarget: SurfaceGpu | undefined;
+let before: SurfaceGpu | undefined; // the ghost: the Learner surface before the current change (ghost.ts)
 let previewBounds = targetBounds(task.target);
 let flagData = new Uint32Array(0);
 let walkerPointBuffer: GPUBuffer | undefined;
@@ -516,6 +538,10 @@ let showSolution = false; // control points of the target
 let showWalkers = false;  // row curves, walkers and iso-curve at the current (u, v)
 let showMarker = true;    // the pink dot S(u, v) on the surface
 let showInfluence = true; // the selected control point's region, shaded cyan on the surface
+let showGhost = true; // the surface before a point move or weight change, faint, fading out afterwards
+let ghostTaken = false; // a ghost was taken and has not faded out yet
+let ghostEndedAt: number | undefined; // when its change ended; undefined while it goes on
+let influencePaused = false; // while the ghost shows, the Influence shading is paused: both mark the same region
 let showTessellation = false;
 let showOverlay = false;
 let showPreview = false;  // true: the Target only in the corner window; false: side by side in the 3D view
@@ -742,6 +768,14 @@ function visibleSelection(): Set<number> {
 // call before every change of the control points, so it can be undone
 function beginEdit(kind: string, data?: Record<string, unknown>) {
   debugLog.log('edit', { kind, ...data });
+  // the ghost: a copy of the surface as it is now, before the change (the same moment as the undo snapshot)
+  if (leavesGhost(kind)) {
+    before!.uploadPoints(net.points);
+    ghostTaken = true;
+    ghostEndedAt = undefined;
+  } else {
+    ghostTaken = false;
+  }
   undoSteps.push(net);
   updateHistoryButtons(); // a new change: nothing left to redo
 }
@@ -815,7 +849,7 @@ function updateExplain() {
   } else {
     const e = findExplanation(net, task.target, task.tools);
     if (e.kind === 'unavailable') {
-      say('Explain is unavailable here.', 'The Layouts of your surface and the Target differ (for example after knot insertion). Undo or Reset brings the original Layout back.');
+      say('Explain is unavailable here.', 'The layouts of your surface and the target differ (for example after knot insertion). Undo or Reset brings the original layout back.');
     } else if (e.kind === 'none') {
       say('No single change with the tools of this Level helps noticeably.', 'Try moving several points together, or hand in.');
     } else {
@@ -843,11 +877,12 @@ function hideExplain() {
 function updateOverlayNotice() {
   const waiting = showOverlay && grader.align && !lastMeasurement?.distance.fit;
   overlayNotice.hidden = !waiting;
-  overlayNotice.textContent = waiting ? 'Waiting for the Best fit…' : '';
+  overlayNotice.textContent = waiting ? 'Waiting for the best fit…' : '';
 }
 
 // undo and redo both replace the net by a stored one (history.ts)
 function restore(stored: ControlNet) {
+  ghostTaken = false; // undo and redo: a ghost of the replaced surface would only confuse
   if (sameLayout(stored, net)) {
     net.points.set(stored.points);
     updateHistoryButtons();
@@ -896,7 +931,7 @@ async function copyDebugReport() {
     learner: netToData(net),
     state: {
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
-      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview },
+      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview, showGhost },
       grader: grader.metric,
       lineUp: grader.align,
       errorGrid: grader.resolution,
@@ -980,7 +1015,7 @@ const sliderValue = (w: number) => String(Math.log(w));
 function updateInfluence() {
   const selected = [...visibleSelection()];
   const k = selected.length === 1 ? selected[0] : undefined;
-  writeRegion(learnerColorBuffer, INFLUENCE_OFFSET, showInfluence && k !== undefined ? supportRegion(net, k) : undefined);
+  writeRegion(learnerColorBuffer, INFLUENCE_OFFSET, showInfluence && !influencePaused && k !== undefined ? supportRegion(net, k) : undefined);
   updateInfluenceInfo();
 }
 
@@ -1146,6 +1181,9 @@ function setLearner(next: ControlNet, keepHistory = false) {
   gradeCurrent = false;
   learner?.destroy();
   learner = new SurfaceGpu(device, pipelines, cameraBuffer, learnerColorBuffer, net);
+  before?.destroy();
+  before = new SurfaceGpu(device, pipelines, cameraBuffer, ghostColorBuffer, net); // the ghost needs the same Layout
+  ghostTaken = false;
   flagData = new Uint32Array(learner.pointCount);
   grader.setLearner(net);
 
@@ -1379,6 +1417,9 @@ influenceSwitch.addEventListener('change', () => {
   showInfluence = influenceSwitch.checked;
   updateInfluence();
 });
+const ghostSwitch = document.getElementById('toggleGhost') as HTMLInputElement;
+ghostSwitch.checked = showGhost;
+ghostSwitch.addEventListener('change', () => { showGhost = ghostSwitch.checked; });
 const walkersSwitch = document.getElementById('toggleWalkers') as HTMLInputElement;
 walkersSwitch.addEventListener('change', () => {
   showWalkers = walkersSwitch.checked;
@@ -1534,14 +1575,31 @@ function frame() {
   const targetReady = targetShown && (!showOverlay || !grader.align || !!lastMeasurement?.distance.fit || !!matchShow);
   const helpers = !matchShow;
 
+  // the ghost: fully visible while the change goes on (dragging, or a weight being set), then it fades out
+  const beforeGpu = before!;
+  if (ghostTaken) {
+    if (dragger.dragging || weightEditing) ghostEndedAt = undefined;
+    else ghostEndedAt ??= now;
+    const fade = ghostFade(now, ghostEndedAt);
+    if (fade === 0) ghostTaken = false;
+    else device.queue.writeBuffer(ghostColorBuffer, 12, new Float32Array([fade]));
+  }
+  const ghostShown = showGhost && ghostTaken && helpers && !explode;
+  // Influence shows beforehand where a point acts, the ghost afterwards what changed: one at a time
+  if (influencePaused !== ghostShown) {
+    influencePaused = ghostShown;
+    updateInfluence();
+  }
+
   const encoder = device.createCommandEncoder();
 
   // evaluate a surface again, but only if its control points changed
-  if (learnerGpu.dirty || targetGpu.dirty || (showPreview && previewGpu.dirty)) {
+  if (learnerGpu.dirty || targetGpu.dirty || (showPreview && previewGpu.dirty) || (ghostShown && beforeGpu.dirty)) {
     const compute = encoder.beginComputePass({ label: 'evaluate pass', timestampWrites: evaluateTimer?.begin() });
     learnerGpu.tessellate(compute);
     targetGpu.tessellate(compute);
     if (showPreview) previewGpu.tessellate(compute);
+    if (ghostShown) beforeGpu.tessellate(compute);
     compute.end();
     evaluateTimer?.resolve(encoder);
   }
@@ -1567,6 +1625,7 @@ function frame() {
     learnerGpu.drawTessellation(pass);
     if (targetReady) targetGpu.drawTessellation(pass);
   }
+  if (ghostShown) beforeGpu.drawAsGhostOf(pass, learnerGpu); // see-through: after the opaque surfaces
 
   if (helpers && showWalkers) {
     pass.setPipeline(curvesBehindPipeline);

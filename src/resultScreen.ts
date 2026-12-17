@@ -70,7 +70,7 @@ export function showResult(root: HTMLElement, r: HandInResult, levelTitle: strin
   if (r.firstPass && actions.nextTitle) stickers.append(el('div', 'sticker unlocked', 'Next Level unlocked!'));
   if (stickers.childElementCount > 0) card.append(stickers);
   card.append(el('p', 'result-best', `Your best: ${starText(r.best.stars)} ${r.best.match.toFixed(1)} %`));
-  if (!r.passed) card.append(el('p', 'result-hint', 'Not passed yet. Compare with the Target and keep shaping!'));
+  if (!r.passed) card.append(el('p', 'result-hint', 'Not passed yet. Compare with the target and keep shaping!'));
 
   const buttons = el('div', 'result-buttons');
   if (r.passed) {
@@ -89,7 +89,7 @@ export function showResult(root: HTMLElement, r: HandInResult, levelTitle: strin
       frame = requestAnimationFrame(tick);
     }, reducedMotion() ? 0 : INTRO_MS));
   } else {
-    buttons.append(button('Back to the Workbench', 'blue', () => { stop(); actions.onStay(); }));
+    buttons.append(button('Keep shaping', 'blue', () => { stop(); actions.onStay(); }));
   }
   buttons.append(button('Board', 'purple small', () => { stop(); actions.onBoard(); }));
   card.append(buttons);

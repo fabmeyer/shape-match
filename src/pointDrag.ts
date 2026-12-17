@@ -187,6 +187,11 @@ export class PointDragger {
     this.canvas.dataset.hover = this.hoverAxis >= 0 ? 'arrow' : this.pickPoint(e) >= 0 ? 'point' : '';
   }
 
+  // true while the arrows are being dragged and the points really move
+  get dragging(): boolean {
+    return !!this.axisDrag?.moved;
+  }
+
   private up() {
     if (this.emptyPress) {
       const { moved } = this.emptyPress;

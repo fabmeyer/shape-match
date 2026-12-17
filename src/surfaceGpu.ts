@@ -17,6 +17,8 @@ export interface SurfacePipelines {
   surfaceHeat: GPURenderPipeline; // the same surface with the heatmap (fs_heat in surface.wgsl)
   surfaceGhost: GPURenderPipeline; // see-through (fs_ghost), for the Target over the Learner surface
   surfaceWire: GPURenderPipeline;
+  before: GPURenderPipeline;       // the ghost of the surface before a change (vs_before, fs_before), in front
+  beforeBehind: GPURenderPipeline; // the same, where it lies behind the current surface
   points: GPURenderPipeline;
   polygon: GPURenderPipeline;
   stems: GPURenderPipeline;
@@ -39,6 +41,7 @@ export class SurfaceGpu {
   private surfaceHeatGroup: GPUBindGroup; // 'auto' layouts belong to one pipeline: its own group 0
   private surfaceGhostGroup: GPUBindGroup;
   private surfaceWireGroup: GPUBindGroup;
+  private beforeGroups: [GPUBindGroup, GPUBindGroup];
   private pointsGroup: GPUBindGroup;
   private polygonGroup: GPUBindGroup;
   private stemsGroup: GPUBindGroup;
@@ -82,6 +85,7 @@ export class SurfaceGpu {
     this.surfaceHeatGroup = group(pipelines.surfaceHeat, [camera, color]);
     this.surfaceGhostGroup = group(pipelines.surfaceGhost, [camera, color]);
     this.surfaceWireGroup = group(pipelines.surfaceWire, [camera, color]);
+    this.beforeGroups = [group(pipelines.before, [camera, color]), group(pipelines.beforeBehind, [camera, color])];
     this.pointsGroup = group(pipelines.points, [camera, controlPoints, this.flags]);
     this.polygonGroup = group(pipelines.polygon, [camera, controlPoints, segmentBuffer]);
     this.stemsGroup = group(pipelines.stems, [camera, controlPoints]);
@@ -131,6 +135,20 @@ export class SurfaceGpu {
     pass.setVertexBuffer(1, this.grid.normals);
     pass.setIndexBuffer(this.indices, 'uint32');
     pass.drawIndexed(this.indexCount);
+  }
+
+  // this surface as the ghost of `current` (the same Layout, so the same render grid): only where they differ,
+  // see-through; draw it after the opaque surfaces
+  drawAsGhostOf(pass: GPURenderPassEncoder, current: SurfaceGpu): void {
+    for (const [pipeline, group] of [[this.pipelines.beforeBehind, this.beforeGroups[1]], [this.pipelines.before, this.beforeGroups[0]]] as const) {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, group);
+      pass.setVertexBuffer(0, this.grid.positions);
+      pass.setVertexBuffer(1, this.grid.normals);
+      pass.setVertexBuffer(2, current.grid.positions);
+      pass.setIndexBuffer(this.indices, 'uint32');
+      pass.drawIndexed(this.indexCount);
+    }
   }
 
   drawPoints(pass: GPURenderPassEncoder): void {

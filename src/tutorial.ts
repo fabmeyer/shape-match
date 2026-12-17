@@ -40,7 +40,7 @@ export const FORMULAS = {
 };
 
 export const STEPS: TutorialStep[] = [
-  { lesson: true, title: 'Welcome to Shape Match', text: 'Your job: shape the violet surface until it matches the orange Target. This guided Level 1 teaches you the controls and the maths behind them, step by step. It is a real Level, so your edits count. Finish it with a Hand-in that earns at least one Star, and the Board with all the other Levels opens.' },
+  { lesson: true, title: 'Welcome to Shape Match', text: 'Your job: shape the violet surface until it matches the orange target. This guided Level 1 teaches you the controls and the maths behind them, step by step. It is a real Level, so your edits count. Finish it with a hand-in that earns at least one Star, and the Board with all the other Levels opens.' },
   { title: 'Rotate the view', text: 'Drag on an empty spot of the 3D view to see both surfaces from another angle. Right-drag or Ctrl+drag moves the view, scrolling zooms.', action: 'rotate' },
   { title: 'Select a control point', text: 'Click one of the small points around the violet surface. A click on an empty spot clears the selection again.', action: 'select' },
   { title: 'Move a point', text: 'Drag one of the coloured arrows at the selected point (red x, green y, blue z). The surface follows, but only near the point.', action: 'move' },
@@ -58,9 +58,9 @@ export const STEPS: TutorialStep[] = [
   { lesson: true, visual: 'weight', title: 'Weights', text: 'Every control point also has a weight w (1 by default). A larger weight gives the point a larger share, so the surface is pulled towards it; a smaller one lets the surface pull away. Only with weights can a NURBS be exactly round, like a circle or a ball. Try it on this curve; it does not change your Level.' },
   { lesson: true, title: 'Degree and knots', text: 'The degree says how many control points are blended at once (degree + 1 in each direction) and how smooth the surface is: degree 1 gives straight pieces with corners, degree 3 is smooth. The knots split the parameter square into spans; where the knots are, one span ends and the next begins. The lines in the Parameter space are the knots.' },
   { lesson: true, visual: 'crease', title: 'Knot insertion and creases', text: 'Inserting a knot splits a span: you get one more control point (a row or column on a surface), and the shape stays exactly the same. Insert the same knot again, up to the degree, and the curve passes through a control point there. Move that point and you get a sharp crease. Try it: insert the knot up to three times, then move the point.' },
-  { lesson: true, title: 'How your shape is measured', text: 'At the Hand-in, both surfaces are sampled densely. First your surface is turned and moved, never scaled, to fit the Target best (the Best fit). Then, for each sample, the distance to the nearest point of the other surface is measured, in both directions. Their RMS, divided by the Target\'s size, is the Shape distance. Within the Level\'s Tolerance you get 3 Stars, within 3 times it 2 Stars, within 10 times it 1 Star: a Pass. The Match shows the same as a percentage, 100 % at the Tolerance.' },
-  { tab: 'task', title: 'Read the Match', text: 'The Match meter and the Stars in the Task tab update while you edit. The heatmap colours your surface by its distance to the Target: your colour where it fits, yellow to red where it is further off.' },
-  { tab: 'task', title: 'Ask for an explanation', text: 'Press "💡 Explain the next step". It finds the one change to a control point that lowers the Shape distance most, shows it on your surface and explains why it helps. It never costs Stars. Then make the change yourself.', action: 'explain' },
+  { lesson: true, title: 'How your shape is measured', text: 'At the hand-in, both surfaces are sampled densely. First your surface is turned and moved, never scaled, to fit the target best (the best fit). Then, for each sample, the distance to the nearest point of the other surface is measured, in both directions. Their RMS, divided by the target\'s size, is the shape distance. Within the Level\'s tolerance you get 3 Stars, within 3 times it 2 Stars, within 10 times it 1 Star: a Pass. The Match shows the same as a percentage, 100 % at the tolerance.' },
+  { tab: 'task', title: 'Read the Match', text: 'The Match meter and the Stars in the Task tab update while you edit. The heatmap colours your surface by its distance to the target: your colour where it fits, yellow to red where it is further off.' },
+  { tab: 'task', title: 'Ask for an explanation', text: 'Press "💡 Explain the next step". It finds the one change to a control point that lowers the shape distance most, shows it on your surface and explains why it helps. It never costs Stars. Then make the change yourself.', action: 'explain' },
   { tab: 'task', title: 'Hand in', text: 'Keep shaping until the Match meter reaches at least one Star, then press Hand in. A Pass finishes the tutorial and opens the Board.', action: 'hand-in' },
 ];
 
@@ -267,7 +267,7 @@ export class Tutorial {
 
   // the Board was asked for while the tutorial is still required
   boardLocked(): void {
-    this.note = 'Finish the tutorial first: a Hand-in of this Level with at least one Star opens the Board.';
+    this.note = 'Finish the tutorial first: a hand-in of this Level with at least one Star opens the Board.';
     this.render();
   }
 

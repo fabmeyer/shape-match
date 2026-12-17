@@ -2,7 +2,7 @@
 
 A learning game in which students reshape a NURBS surface until it matches a target surface, level by level.
 
-Definitions describe the current game. Agreed next steps are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
+Definitions describe the current game. The capitalised terms are the team's vocabulary for code and internal documents. In everything players or an audience read (the game's own text and the slides), concepts are written in lowercase (the target, the best fit, the shape distance, the tolerance, the layout, a hand-in); only the names of things a player sees labelled on screen keep their capital, such as the Board, Level 1, the Match, Stars, the Hand in button and Explain. Agreed next steps are recorded in [the plan](docs/PLAN.md#agreed-next-steps).
 
 ## Shapes
 
@@ -79,6 +79,10 @@ _Avoid_: Record, top score
 **Explanation**:
 The suggestion shown by the Explain button: the one change to a control point's position or weight that lowers the Shape distance most, with the reason it helps and the Match it should gain. It never shows the Target's exact values, is one possible change, not the only solution, and does not reduce Stars.
 _Avoid_: Hint, tip, help
+
+**Ghost**:
+A faint grey, see-through copy of the Learner surface as it was before a point move or weight change, shown only where the surface changed. It stays while the change goes on and fades out shortly after; Show → Ghost switches it off.
+_Avoid_: Shadow, previous surface, onion skin
 
 **Influence view**:
 The shading of the part of the surface that one selected control point changes, strongest where it pulls hardest. Outside it, moving the point changes nothing (local support).

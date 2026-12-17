@@ -117,28 +117,28 @@
 <circle cx="195.5" cy="121.3" r="2.5" fill="#b8408f"/>
 <line x1="502" y1="166" x2="526" y2="166" stroke="#b8408f" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="532" y="170">Cup, pt–pt</text>
-<polyline fill="none" stroke="#7a6a20" stroke-width="2" points="371.7,144.4 344.2,132.8 325.3,146.4 299.4,168.0 281.2,186.4 255.9,214.6 238.1,235.1 213.1,264.5 195.5,285.5"/>
-<circle cx="371.7" cy="144.4" r="2.5" fill="#7a6a20"/>
-<circle cx="344.2" cy="132.8" r="2.5" fill="#7a6a20"/>
-<circle cx="325.3" cy="146.4" r="2.5" fill="#7a6a20"/>
-<circle cx="299.4" cy="168.0" r="2.5" fill="#7a6a20"/>
-<circle cx="281.2" cy="186.4" r="2.5" fill="#7a6a20"/>
-<circle cx="255.9" cy="214.6" r="2.5" fill="#7a6a20"/>
-<circle cx="238.1" cy="235.1" r="2.5" fill="#7a6a20"/>
-<circle cx="213.1" cy="264.5" r="2.5" fill="#7a6a20"/>
-<circle cx="195.5" cy="285.5" r="2.5" fill="#7a6a20"/>
+<polyline fill="none" stroke="#7a6a20" stroke-width="2" points="371.7,133.7 344.2,140.6 325.3,153.0 299.4,177.0 281.2,196.4 255.9,225.3 238.1,245.8 213.1,275.8 195.5,296.8"/>
+<circle cx="371.7" cy="133.7" r="2.5" fill="#7a6a20"/>
+<circle cx="344.2" cy="140.6" r="2.5" fill="#7a6a20"/>
+<circle cx="325.3" cy="153.0" r="2.5" fill="#7a6a20"/>
+<circle cx="299.4" cy="177.0" r="2.5" fill="#7a6a20"/>
+<circle cx="281.2" cy="196.4" r="2.5" fill="#7a6a20"/>
+<circle cx="255.9" cy="225.3" r="2.5" fill="#7a6a20"/>
+<circle cx="238.1" cy="245.8" r="2.5" fill="#7a6a20"/>
+<circle cx="213.1" cy="275.8" r="2.5" fill="#7a6a20"/>
+<circle cx="195.5" cy="296.8" r="2.5" fill="#7a6a20"/>
 <line x1="502" y1="184" x2="526" y2="184" stroke="#7a6a20" stroke-width="2"/>
 <text x="532" y="188">Car, pt–tri</text>
-<polyline fill="none" stroke="#7a6a20" stroke-width="2" stroke-dasharray="6 4" points="371.7,44.9 344.2,48.7 325.3,55.0 299.4,64.4 281.2,72.3 255.9,85.1 238.1,94.7 213.1,108.8 195.5,119.0"/>
-<circle cx="371.7" cy="44.9" r="2.5" fill="#7a6a20"/>
-<circle cx="344.2" cy="48.7" r="2.5" fill="#7a6a20"/>
-<circle cx="325.3" cy="55.0" r="2.5" fill="#7a6a20"/>
-<circle cx="299.4" cy="64.4" r="2.5" fill="#7a6a20"/>
-<circle cx="281.2" cy="72.3" r="2.5" fill="#7a6a20"/>
-<circle cx="255.9" cy="85.1" r="2.5" fill="#7a6a20"/>
-<circle cx="238.1" cy="94.7" r="2.5" fill="#7a6a20"/>
-<circle cx="213.1" cy="108.8" r="2.5" fill="#7a6a20"/>
-<circle cx="195.5" cy="119.0" r="2.5" fill="#7a6a20"/>
+<polyline fill="none" stroke="#7a6a20" stroke-width="2" stroke-dasharray="6 4" points="371.7,40.5 344.2,44.9 325.3,49.0 299.4,59.9 281.2,68.6 255.9,81.8 238.1,91.3 213.1,106.0 195.5,116.3"/>
+<circle cx="371.7" cy="40.5" r="2.5" fill="#7a6a20"/>
+<circle cx="344.2" cy="44.9" r="2.5" fill="#7a6a20"/>
+<circle cx="325.3" cy="49.0" r="2.5" fill="#7a6a20"/>
+<circle cx="299.4" cy="59.9" r="2.5" fill="#7a6a20"/>
+<circle cx="281.2" cy="68.6" r="2.5" fill="#7a6a20"/>
+<circle cx="255.9" cy="81.8" r="2.5" fill="#7a6a20"/>
+<circle cx="238.1" cy="91.3" r="2.5" fill="#7a6a20"/>
+<circle cx="213.1" cy="106.0" r="2.5" fill="#7a6a20"/>
+<circle cx="195.5" cy="116.3" r="2.5" fill="#7a6a20"/>
 <line x1="502" y1="202" x2="526" y2="202" stroke="#7a6a20" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="532" y="206">Car, pt–pt</text>
 </svg>

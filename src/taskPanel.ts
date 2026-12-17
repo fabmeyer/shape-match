@@ -79,6 +79,6 @@ export class TaskPanel {
     b.textContent = this.checking ? 'Checking…' : !this.calibrated ? 'Calibrating…' : this.ready ? 'Hand in ★' : 'Hand in';
     b.title = this.ready
       ? 'Your surface is good enough to pass: hand it in'
-      : 'Hand in your surface: the Shape match check decides Passed or Not passed';
+      : 'Hand in your surface: a check of its shape decides Passed or Not passed';
   }
 }

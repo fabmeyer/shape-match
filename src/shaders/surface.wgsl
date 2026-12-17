@@ -63,9 +63,13 @@ fn vs_wire(@location(0) position : vec4f, @location(1) normal : vec4f) -> Vertex
 
 // lighting for a surface colour: a lamp on the camera, a bit from above
 fn lit(in : VertexOut, base : vec3f) -> vec4f {
+  return litAt(in.world, in.normal, base);
+}
+
+fn litAt(world : vec3f, normal : vec3f, base : vec3f) -> vec4f {
   // interpolation between the vertices shortens the normal: make it length 1 again
-  var n = normalize(in.normal);
-  let toEye = toCamera(in.world);
+  var n = normalize(normal);
+  let toEye = toCamera(world);
   if (dot(n, toEye) < 0.0) { n = -n; } // lit from both sides
 
   // light near the camera, a bit from above (like a lamp on the camera)
@@ -187,4 +191,85 @@ fn heatColor(d : f32, base : vec3f) -> vec3f {
 fn fs_heat(in : VertexOut) -> @location(0) vec4f {
   let fw = fwidth(in.uv);
   return lit(in, withRegions(in.uv, fw, in.position.xy, heatColor(heatDistance(in.uv), surface.color.rgb)));
+}
+
+// ---------------------------------------------------------
+// The ghost (vs_before, fs_before): the Learner surface as it was before the current change, so the learner sees
+// what a move or a weight changed. It is the same Layout on the same render grid, so vertex k of the ghost and
+// vertex k of the current surface belong to the same (u, v): where they lie on top of each other, nothing changed
+// and the ghost is left out. A translucent fill alone has no edges and gets lost among the heatmap's colours, so
+// the ghost is mainly drawn as lines, light with a thin dark edge so they show on light and dark colours alike:
+// the border of the changed region, its silhouette (where the old surface turns away from the viewer) and a few
+// contour lines of the old surface (constant u or v) that draw its shape, with only a faint fill between them.
+// Two pipelines: the part in front of the current surface, and a fainter one for the part behind it (BEHIND = 1)
+// ---------------------------------------------------------
+
+override BEHIND : u32 = 0;
+const MOVED_MIN : f32 = 0.002;      // closer than this (scene units; a Level is about 2 wide) counts as unchanged
+const GHOST_FILL : f32 = 0.15;      // the fill between the lines
+const GHOST_OUTLINE_PX : f32 = 2.0; // border and silhouette, width in pixels
+const GHOST_CONTOUR_PX : f32 = 1.3; // contour lines
+const GHOST_CONTOURS : f32 = 10.0;  // contour lines per unit of u and of v
+const GHOST_CONTOUR : f32 = 0.7;    // contour lines are a bit weaker than the outline
+const GHOST_BEHIND : f32 = 0.5;     // behind the current surface everything is this much weaker
+const GHOST_LIGHT : vec3f = vec3f(0.95, 0.96, 0.98);
+const GHOST_DARK : vec3f = vec3f(0.08, 0.09, 0.12);
+
+struct BeforeOut {
+  @builtin(position) position : vec4f,
+  @location(0) world : vec3f,
+  @location(1) normal : vec3f,
+  @location(2) moved : f32, // how far this surface point moved since the ghost was taken
+  @location(3) uv : vec2f,
+};
+
+@vertex
+fn vs_before(@location(0) position : vec4f, @location(1) normal : vec4f, @location(2) current : vec4f) -> BeforeOut {
+  let v = surfaceVertex(position, normal);
+  var out : BeforeOut;
+  out.position = v.position;
+  out.world = v.world;
+  out.normal = v.normal;
+  out.moved = distance(position.xyz, current.xyz);
+  out.uv = v.uv;
+  return out;
+}
+
+// 1 on a line where f crosses 0, px pixels wide on the screen, smooth at its edges (w: fwidth(f))
+fn lineAt(f : f32, w : f32, px : f32) -> f32 {
+  let d = abs(f) / max(w, 1e-7);
+  return 1.0 - smoothstep(0.5 * px - 0.5, 0.5 * px + 0.5, d);
+}
+
+// a line and its dark edge: x = the light core, y = core and edge together (1 px wider on each side)
+fn edgedLine(f : f32, w : f32, px : f32) -> vec2f {
+  return vec2f(lineAt(f, w, px), lineAt(f, w, px + 2.0));
+}
+
+// surface.color.a: how strongly the ghost shows now, 0 … 1 (it fades out after the change)
+@fragment
+fn fs_before(in : BeforeOut) -> @location(0) vec4f {
+  // derivatives first, in uniform control flow
+  let facing = dot(normalize(in.normal), toCamera(in.world)); // 0 on the silhouette
+  let facingWidth = fwidth(facing);
+  let edge = in.moved - 2.0 * MOVED_MIN;                      // 0 on the border of the changed region
+  let edgeWidth = fwidth(in.moved);
+  let grid = in.uv * GHOST_CONTOURS;
+  let gridWidth = fwidth(grid);
+
+  let changed = smoothstep(MOVED_MIN, 4.0 * MOVED_MIN, in.moved);
+  let border = edgedLine(edge, edgeWidth, GHOST_OUTLINE_PX);
+  let silhouette = edgedLine(facing, facingWidth, GHOST_OUTLINE_PX) * changed;
+  let gu = edgedLine(fract(grid.x + 0.5) - 0.5, gridWidth.x, GHOST_CONTOUR_PX);
+  let gv = edgedLine(fract(grid.y + 0.5) - 0.5, gridWidth.y, GHOST_CONTOUR_PX);
+  let contour = max(gu, gv) * changed * GHOST_CONTOUR;
+  let line = max(max(border, silhouette), contour); // x: light core, y: core with its dark edge
+
+  let strength = surface.color.a * select(1.0, GHOST_BEHIND, BEHIND == 1u);
+  let fill = GHOST_FILL * changed;
+  let alpha = strength * max(fill, line.y);
+  if (alpha < 0.005) { discard; }
+  let shaded = litAt(in.world, in.normal, surface.color.rgb).rgb;
+  let lineColor = mix(GHOST_DARK, GHOST_LIGHT, line.x / max(line.y, 1e-4));
+  return vec4f(mix(shaded, lineColor, min(1.0, line.y / max(fill, line.y))), alpha);
 }

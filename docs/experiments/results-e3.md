@@ -29,10 +29,10 @@ Shape distance: the app's grader (Best fit, then nearest triangle). Parameter co
 | Vase | all weights × 0.5 | 4.5e-18 | 2.0e-17 | 0.0295 % | 0.20 % | 0.209 |
 | Vase | all weights × 2 | 4.5e-18 | 2.0e-17 | 0.0295 % | 0.20 % | 0.417 |
 | Vase | all weights × 4 | 4.5e-18 | 2.0e-17 | 0.0295 % | 0.20 % | 1.25 |
-| Car | 1 knot inserted | 1.8e-12 | 4.5e-12 | 0.0387 % | 0.20 % | not comparable |
-| Car | 2 knots inserted | 1.2e-11 | 9.9e-10 | 0.0387 % | 0.20 % | not comparable |
-| Car | 3 knots inserted | 4.8e-10 | 3.7e-9 | 0.0387 % | 0.20 % | not comparable |
-| Car | knot 0.306 in u, 2 times | 2.4e-14 | 5.9e-14 | 0.0387 % | 0.20 % | not comparable |
-| Car | all weights × 0.5 | 4.7e-18 | 4.0e-17 | 0.0387 % | 0.20 % | 0.229 |
-| Car | all weights × 2 | 4.7e-18 | 4.0e-17 | 0.0387 % | 0.20 % | 0.458 |
-| Car | all weights × 4 | 4.7e-18 | 4.0e-17 | 0.0387 % | 0.20 % | 1.37 |
+| Car | 1 knot inserted | 5.2e-10 | 3.8e-9 | 0.0289 % | 0.20 % | not comparable |
+| Car | 2 knots inserted | 5.2e-10 | 3.8e-9 | 0.0289 % | 0.20 % | not comparable |
+| Car | 3 knots inserted | 5.2e-10 | 3.8e-9 | 0.0289 % | 0.20 % | not comparable |
+| Car | knot 0.486 in u, 2 times | 1.9e-9 | 2.1e-8 | 0.0289 % | 0.20 % | not comparable |
+| Car | all weights × 0.5 | 5.2e-18 | 4.2e-17 | 0.0289 % | 0.20 % | 0.226 |
+| Car | all weights × 2 | 5.2e-18 | 4.2e-17 | 0.0289 % | 0.20 % | 0.453 |
+| Car | all weights × 4 | 5.2e-18 | 4.2e-17 | 0.0289 % | 0.20 % | 1.36 |

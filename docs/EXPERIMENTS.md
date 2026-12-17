@@ -29,20 +29,20 @@ triangle (point to triangle). The order p comes from a least-squares fit of log(
 | Ball | 0.96 | 1.97 | 1.35 % | 0.034 % |
 | Vase | 0.96 | 1.97 | 1.23 % | 0.029 % |
 | Cup | 0.94 | 1.96 | 1.66 % | 0.046 % |
-| Car | 0.87 | 1.87 | 1.73 % | 0.039 % |
+| Car | 0.90 | 1.90 | 1.90 % | 0.029 % |
 
-(orders over the fine grids, n ≥ 24; over all grids they are 0.72–0.91 and 1.47–1.92, see the results tables)
+(orders over the fine grids, n ≥ 24; over all grids they are 0.74–0.91 and 1.61–1.92, see the results tables)
 
-**Result: as expected.** Point to point falls with order 0.87–0.96 (≈ h), point to triangle with order
-1.87–1.97 (≈ h²). On the app's error grid (n = 64) point to triangle is 30–120 times lower.
+**Result: as expected.** Point to point falls with order 0.90–0.96 (≈ h), point to triangle with order
+1.90–1.97 (≈ h²). On the app's error grid (n = 64) point to triangle is 35–120 times lower.
 
 - **It decides what the Tolerance is.** τ = max(3 × Noise floor, 0.2 %). With point to triangle, 3 × the Noise
   floor is at most 0.14 % on all five Targets, so τ is the 0.2 % minimum everywhere. Sampling noise never sets
-  the bar. With point to point, τ would be 2.6–5.2 % of the diagonal: 13–26 times looser, and different for every
+  the bar. With point to point, τ would be 2.6–5.7 % of the diagonal: 13–28 times looser, and different for every
   shape.
 - **The Car on coarse grids.** Its curvature sits in two small wheel arcs and its creases. Below n ≈ 16 the grid
-  steps over the wheels, so the noise doesn't fall yet (it even rises from n = 8 to 12). From n = 24 on it
-  follows h² like the others.
+  steps over the wheels, so the noise falls only slowly (0.60 % at n = 8, 0.36 % at n = 16). From n = 24 on it
+  follows h² like the others. (The earlier car, with 92 control points, even rose from n = 8 to 12.)
 
 ## E2: one control point moved by δ
 
@@ -91,12 +91,12 @@ cannot compare at all.
 | Level 1 | 6 × 10⁻¹⁰ | 2 × 10⁻¹⁸ | 0.0074 % | 0.20 % | knots: not comparable; weights: 0.23 – 1.41 |
 | Ball | 3 × 10⁻⁹ | 4 × 10⁻¹⁸ | 0.034 % | 0.20 % | knots: not comparable; weights: 0.19 – 1.12 |
 | Vase | 5 × 10⁻⁹ | 5 × 10⁻¹⁸ | 0.030 % | 0.20 % | knots: not comparable; weights: 0.21 – 1.25 |
-| Car | 5 × 10⁻¹⁰ | 5 × 10⁻¹⁸ | 0.039 % | 0.20 % | knots: not comparable; weights: 0.23 – 1.37 |
+| Car | 2 × 10⁻⁹ | 5 × 10⁻¹⁸ | 0.029 % | 0.20 % | knots: not comparable; weights: 0.23 – 1.36 |
 
 (all variants: [results-e3.md](experiments/results-e3.md); distances divided by the diagonal)
 
-**Result: as expected.** The Shape distance of every rewritten surface is 10⁻⁹ or less, five orders of magnitude
-below the Noise floor and six below τ: the grader sees the same shape and gives three Stars. What is left is
+**Result: as expected.** The Shape distance of every rewritten surface is 5 × 10⁻⁹ or less, at least four orders of
+magnitude below the Noise floor and five below τ: the grader sees the same shape and gives three Stars. What is left is
 rounding: knot insertion stores the new control points in 32-bit floats (about 10⁻⁹), scaling all weights is exact
 up to 64-bit rounding (10⁻¹⁸). The Parameter comparison, on the other hand, cannot compare any knot-inserted
 surface (another number of control points) and reports a clear difference for the scaled weights, growing with c,

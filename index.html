@@ -297,6 +297,14 @@
       width: 100%; padding: 2px 4px; background: none; border: 1px solid transparent; border-radius: 4px; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
     .contrib-list button:hover, .contrib-list button[aria-pressed="true"] { border-color: #5ad1e6; }
     .contrib-bar { height: 8px; background: #5ad1e6; border-radius: 2px; }
+    /* the height of S(u, v) as a sum (Explore): share R in cyan, like the bars, times the point's height */
+    .height-sum { margin: 10px 0 4px; }
+    .height-sum h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+    .height-sum .sum-line { font-variant-numeric: tabular-nums; line-height: 1.9; }
+    .height-sum .term { white-space: nowrap; padding: 1px 4px; border-radius: 4px; }
+    .height-sum .term .share { color: #5ad1e6; }
+    .height-sum .term.selected { background: rgba(90, 209, 230, 0.16); outline: 1px solid #5ad1e6; }
+    .height-sum .move { margin: 6px 0 2px; }
     .try-choices { display: grid; gap: 4px; margin: 4px 0; }
     .try-choices label { display: flex; gap: 6px; align-items: baseline; }
     .try-buttons { display: flex; gap: 6px; }
@@ -407,6 +415,11 @@
         <input id="toggleHeatmap" type="checkbox" role="switch" checked>
         <span class="track"></span>
         Heatmap
+      </label>
+      <label class="switch" title="Zebra stripes instead of colours: the surfaces reflect parallel stripes. Smooth surface: smooth stripes. Where the curvature jumps (a knot inserted twice), they bend sharply; at a crease (three times), they break. They are reflections, so they move when you turn the view">
+        <input id="toggleZebra" type="checkbox" role="switch">
+        <span class="track"></span>
+        Zebra stripes
       </label>
       <label class="switch" title="Dashed lines between neighbouring control points">
         <input id="togglePolygon" type="checkbox" role="switch" checked>
@@ -552,6 +565,7 @@
         <summary>What makes up S(u, v)</summary>
         <p id="contribSum" class="muted"></p>
         <ol id="contribList" class="contrib-list"></ol>
+        <div id="heightSum" class="height-sum"></div>
         <p class="muted">Share R = N(u) N(v) w divided by the sum over all points. Click a row to select the point.</p>
       </details>
     </section>

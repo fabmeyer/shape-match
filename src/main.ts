@@ -32,7 +32,7 @@ import { previewCamera, targetBounds } from './targetPreview.ts';
 import { HeatLegend, LEARNER_COLOUR } from './heatLegend.ts';
 import { PanelTabs } from './panelTabs.ts';
 import { explanationText, findExplanation } from './explain.ts';
-import { contributions, pointName, shareAt, supportRegion, type Region } from './influence.ts';
+import { contributions, heightSum, pointName, shareAt, supportRegion, type Region } from './influence.ts';
 import { availableKinds, checkQuestion, makeQuestion, type Question, type QuestionKind } from './practice.ts';
 import { matchPercent } from './grading.ts';
 import { GpuTimer, RollingMean } from './gpuTimer.ts';
@@ -123,11 +123,11 @@ const tessellatePipeline = createTessellatePipeline(device);
 const surfaceModule = device.createShaderModule({ label: 'surface', code: surfaceCode });
 // two pipelines from the same shader: the plain surface, and the Learner surface with the heatmap
 // plus a see-through one for the Target lying over the Learner surface in the Hand-in animation
-function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost' | 'fs_wire'): GPURenderPipeline {
+function surfacePipelineWith(fragment: 'fs_main' | 'fs_heat' | 'fs_ghost' | 'fs_wire' | 'fs_zebra'): GPURenderPipeline {
   const ghost = fragment === 'fs_ghost';
   const wire = fragment === 'fs_wire';
   return device.createRenderPipeline({
-    label: { fs_main: 'surface', fs_heat: 'surface with heatmap', fs_ghost: 'see-through surface', fs_wire: 'tessellation edges' }[fragment],
+    label: { fs_main: 'surface', fs_heat: 'surface with heatmap', fs_ghost: 'see-through surface', fs_wire: 'tessellation edges', fs_zebra: 'zebra stripes' }[fragment],
     layout: 'auto',
     vertex: {
       module: surfaceModule,
@@ -153,6 +153,7 @@ const surfacePipeline = surfacePipelineWith('fs_main');
 const surfaceHeatPipeline = surfacePipelineWith('fs_heat');
 const surfaceGhostPipeline = surfacePipelineWith('fs_ghost');
 const surfaceWirePipeline = surfacePipelineWith('fs_wire');
+const surfaceZebraPipeline = surfacePipelineWith('fs_zebra');
 
 // the ghost of the Learner surface before a change (ghost.ts): see-through, a third vertex buffer brings the
 // current surface's positions; one pipeline in front of the current surface, a fainter one behind it
@@ -234,6 +235,7 @@ const pipelines: SurfacePipelines = {
   surface: surfacePipeline,
   surfaceHeat: surfaceHeatPipeline,
   surfaceGhost: surfaceGhostPipeline,
+  surfaceZebra: surfaceZebraPipeline,
   surfaceWire: surfaceWirePipeline,
   before: beforePipeline(false),
   beforeBehind: beforePipeline(true),
@@ -422,6 +424,7 @@ const round = (x: number, digits = 3) => Number(x.toFixed(digits));
 // ---------------------------------------------------------
 
 let showHeatmap = true;
+let showZebra = false; // zebra stripes on both surfaces instead of colour and heatmap: how smooth they are
 let showHeatLegend = true;
 // the legend next to the 3D view explains the colours; it can be hidden (× or Display options)
 const heatLegend = new HeatLegend(document.getElementById('heatLegend') as HTMLElement);
@@ -743,6 +746,7 @@ function updateSurfacePoints() {
 const contribPanel = document.getElementById('contribPanel') as HTMLDetailsElement;
 const contribList = document.getElementById('contribList') as HTMLOListElement;
 const contribSum = document.getElementById('contribSum') as HTMLElement;
+const heightSumBox = document.getElementById('heightSum') as HTMLElement;
 const influenceInfo = document.getElementById('influenceInfo') as HTMLElement;
 function updateContributions() {
   const all = contributions(net, paramView.u, paramView.v);
@@ -770,6 +774,50 @@ function updateContributions() {
     row.append(button);
     return row;
   }));
+  updateHeightSum(all, selected);
+}
+
+// the height of S(u, v) written out: z = R · z_k + … ; with one control point selected, what moving it does here
+const HEIGHT_MOVE = 0.1;
+function updateHeightSum(all: ReturnType<typeof contributions>, selected: Set<number>) {
+  const s = heightSum(net, all);
+  const el = (tag: string, className: string, text = '') => {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text) e.textContent = text;
+    return e;
+  };
+  const one = selected.size === 1 ? [...selected][0] : undefined;
+  const line = el('div', 'sum-line');
+  line.append('z = ');
+  s.terms.forEach((t, i) => {
+    if (i > 0) line.append(' + ');
+    const term = el('span', t.index === one ? 'term selected' : 'term');
+    term.title = pointName(net, t.index);
+    term.append(el('span', 'share', t.share.toFixed(3)), ` · ${t.z.toFixed(2)}`);
+    line.append(term);
+  });
+  const extra: string[] = [];
+  if (s.restCount > 0) extra.push(`${s.restCount} more (${s.restSum.toFixed(3)})`);
+  if (s.zeroCount > 0) extra.push(`${s.zeroCount} ${s.zeroCount === 1 ? 'point' : 'points'} at height 0`);
+  if (s.terms.length === 0) line.append(`0 · … (all ${s.zeroCount} points at height 0)`);
+  else if (extra.length > 0) line.append(' ', el('span', 'muted', `+ ${extra.join(' + ')}`));
+  line.append(' = ', el('b', '', s.total.toFixed(3)));
+
+  const children: HTMLElement[] = [el('h4', '', 'Height of S(u, v)'),
+    el('p', 'muted', 'Each control point\'s height times its share R, added up:'), line];
+  if (one !== undefined) {
+    const share = all.find((c) => c.index === one)?.share ?? 0;
+    const move = el('p', 'move');
+    if (share > 0) {
+      move.append('Moving ', el('b', '', pointName(net, one)), ` up by ${HEIGHT_MOVE.toFixed(2)} raises this point by R · ${HEIGHT_MOVE.toFixed(2)} = `,
+        el('b', '', (share * HEIGHT_MOVE).toFixed(3)), '.');
+    } else {
+      move.append(el('b', '', pointName(net, one)), ' has share R = 0 here: moving it does not change this point at all (local support).');
+    }
+    children.push(move);
+  }
+  heightSumBox.replaceChildren(...children);
 }
 contribList.addEventListener('click', (event) => {
   const button = (event.target as HTMLElement).closest('button');
@@ -878,6 +926,7 @@ function pointsChanged() {
 function selectionChanged() {
   uploadFlags();
   updateWeightPanel();
+  if (contribPanel.open && exploreVisible()) updateContributions(); // the selected row and its term in the height sum
 }
 
 // S(u, v) on the CPU: for the marker, the active control points and the formula panel
@@ -1017,7 +1066,7 @@ async function copyDebugReport() {
     learner: netToData(net),
     state: {
       camera: { view: camera.view, flipped: camera.flipped, target: [...camera.target], distance: camera.distance, orientation: [...camera.orientation] },
-      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview, showGhost },
+      switches: { showPoints, showPolygon, showSolution, showWalkers, showMarker, showHeatmap, showHeatLegend, showTessellation, showOverlay, showPreview, showGhost, showZebra },
       grader: grader.metric,
       lineUp: grader.align,
       errorGrid: grader.resolution,
@@ -1489,7 +1538,13 @@ solutionSwitch.addEventListener('change', () => { showSolution = solutionSwitch.
 const heatmapSwitch = document.getElementById('toggleHeatmap') as HTMLInputElement;
 heatmapSwitch.addEventListener('change', () => {
   showHeatmap = heatmapSwitch.checked;
-  heatLegend.heatmap = showHeatmap; // no colours, no legend
+  heatLegend.heatmap = showHeatmap && !showZebra; // no colours, no legend
+});
+const zebraSwitch = document.getElementById('toggleZebra') as HTMLInputElement;
+zebraSwitch.checked = showZebra;
+zebraSwitch.addEventListener('change', () => {
+  showZebra = zebraSwitch.checked;
+  heatLegend.heatmap = showHeatmap && !showZebra; // the stripes replace the heatmap's colours
 });
 const heatLegendSwitch = document.getElementById('toggleHeatLegend') as HTMLInputElement;
 heatLegendSwitch.checked = true;
@@ -1723,8 +1778,8 @@ function frame() {
     },
   });
 
-  if (!explode) learnerGpu.drawSurface(pass, currentHeatGroup());
-  if (!explode && targetReady) targetGpu.drawSurface(pass, undefined, ghostTarget); // see-through: drawn after the opaque learner
+  if (!explode) learnerGpu.drawSurface(pass, showZebra ? undefined : currentHeatGroup(), false, showZebra);
+  if (!explode && targetReady) targetGpu.drawSurface(pass, undefined, ghostTarget, showZebra && !ghostTarget); // see-through: drawn after the opaque learner
   if (!explode && showTessellation) {
     learnerGpu.drawTessellation(pass);
     if (targetReady) targetGpu.drawTessellation(pass);

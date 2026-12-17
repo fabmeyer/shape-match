@@ -194,6 +194,34 @@ fn fs_heat(in : VertexOut) -> @location(0) vec4f {
 }
 
 // ---------------------------------------------------------
+// Zebra stripes (fs_zebra): the surface reflects a pattern of parallel stripes, as in CAD tools. Where the
+// surface is smooth (C²) the stripes run smoothly; where only its curvature jumps (C¹, a knot inserted twice in
+// a cubic) they bend sharply; at a crease (C⁰, three times) they break. They are reflections, so they move when
+// the view turns. Light stripes take a little of the surface's own colour, so the two surfaces stay apart
+// ---------------------------------------------------------
+
+const ZEBRA_STRIPES : f32 = 9.0;                          // stripes across the reflected directions
+const ZEBRA_AXIS : vec3f = vec3f(0.6, 0.8, 0.0);          // the stripes are planes across this direction
+const ZEBRA_DARK : vec3f = vec3f(0.08, 0.09, 0.12);
+const ZEBRA_LIGHT : vec3f = vec3f(0.95, 0.96, 0.98);
+
+@fragment
+fn fs_zebra(in : VertexOut) -> @location(0) vec4f {
+  var n = normalize(in.normal);
+  let toEye = toCamera(in.world);
+  if (dot(n, toEye) < 0.0) { n = -n; }
+  let r = reflect(-toEye, n);                              // the direction this point reflects
+  let x = ZEBRA_STRIPES * dot(r, ZEBRA_AXIS);
+  let w = fwidth(x);                                       // smooth stripe edges, about one pixel wide
+  let stripe = clamp(0.5 + 0.5 * sin(6.2831853 * x) / max(6.2831853 * w, 0.3), 0.0, 1.0);
+  let light = mix(ZEBRA_LIGHT, surface.color.rgb, 0.3);
+  let base = mix(ZEBRA_DARK, light, stripe);
+  // a little shading keeps the shape readable
+  let shade = 0.8 + 0.2 * max(dot(n, toEye), 0.0);
+  return vec4f(base * shade, 1.0);
+}
+
+// ---------------------------------------------------------
 // The ghost (vs_before, fs_before): the Learner surface as it was before the current change, so the learner sees
 // what a move or a weight changed. It is the same Layout on the same render grid, so vertex k of the ghost and
 // vertex k of the current surface belong to the same (u, v): where they lie on top of each other, nothing changed

@@ -257,7 +257,6 @@ Lowther, Shene, *DesignMentor: A Pedagogical Tool for Computer Graphics and Comp
   gap. They should move together.
 - **E4 write-up**: the result section in EXPERIMENTS.md was replaced by a placeholder; the data in
   experiments/results-e4.md is unchanged.
-- **The car's numbers in E1 and E3** were measured on the earlier car (92 control points); the car now has 76.
 - **Testing with real people**: deferred, see above.
 - **Faster nearest-triangle search** (spatial grid or BVH): only needed for error grids finer than 64².
 - Ideas, not planned: feedback on how much of the surface fits and how much of the Target is still missing (an

@@ -16,6 +16,7 @@ export interface SurfacePipelines {
   surface: GPURenderPipeline;
   surfaceHeat: GPURenderPipeline; // the same surface with the heatmap (fs_heat in surface.wgsl)
   surfaceGhost: GPURenderPipeline; // see-through (fs_ghost), for the Target over the Learner surface
+  surfaceZebra: GPURenderPipeline; // zebra stripes (fs_zebra): how smooth the surface is
   surfaceWire: GPURenderPipeline;
   before: GPURenderPipeline;       // the ghost of the surface before a change (vs_before, fs_before), in front
   beforeBehind: GPURenderPipeline; // the same, where it lies behind the current surface
@@ -40,6 +41,7 @@ export class SurfaceGpu {
   private surfaceGroup: GPUBindGroup;
   private surfaceHeatGroup: GPUBindGroup; // 'auto' layouts belong to one pipeline: its own group 0
   private surfaceGhostGroup: GPUBindGroup;
+  private surfaceZebraGroup: GPUBindGroup;
   private surfaceWireGroup: GPUBindGroup;
   private beforeGroups: [GPUBindGroup, GPUBindGroup];
   private pointsGroup: GPUBindGroup;
@@ -84,6 +86,7 @@ export class SurfaceGpu {
     this.surfaceGroup = group(pipelines.surface, [camera, color]);
     this.surfaceHeatGroup = group(pipelines.surfaceHeat, [camera, color]);
     this.surfaceGhostGroup = group(pipelines.surfaceGhost, [camera, color]);
+    this.surfaceZebraGroup = group(pipelines.surfaceZebra, [camera, color]);
     this.surfaceWireGroup = group(pipelines.surfaceWire, [camera, color]);
     this.beforeGroups = [group(pipelines.before, [camera, color]), group(pipelines.beforeBehind, [camera, color])];
     this.pointsGroup = group(pipelines.points, [camera, controlPoints, this.flags]);
@@ -118,11 +121,14 @@ export class SurfaceGpu {
   }
 
   // heat: the heatmap's group 1 (scale, samples, distances), or nothing for the plain surface
-  // ghost: see-through instead (draw it after the opaque surfaces)
-  drawSurface(pass: GPURenderPassEncoder, heat?: GPUBindGroup, ghost = false): void {
+  // ghost: see-through instead (draw it after the opaque surfaces); zebra: zebra stripes instead of colour
+  drawSurface(pass: GPURenderPassEncoder, heat?: GPUBindGroup, ghost = false, zebra = false): void {
     if (ghost) {
       pass.setPipeline(this.pipelines.surfaceGhost);
       pass.setBindGroup(0, this.surfaceGhostGroup);
+    } else if (zebra) {
+      pass.setPipeline(this.pipelines.surfaceZebra);
+      pass.setBindGroup(0, this.surfaceZebraGroup);
     } else if (heat) {
       pass.setPipeline(this.pipelines.surfaceHeat);
       pass.setBindGroup(0, this.surfaceHeatGroup);

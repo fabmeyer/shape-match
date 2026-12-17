@@ -47,6 +47,7 @@ import { TriangleBurst } from './triangleBurst.ts';
 import { dismissMenusOutside } from './menuDismiss.ts';
 import { MAX_SURFACE_POINTS, SurfacePointDragger } from './surfacePointDrag.ts';
 import { explainDrag } from './surfacePoints.ts';
+import { withWelded } from './welds.ts';
 
 const canvas = document.getElementById('gpuCanvas') as HTMLCanvasElement;
 const { device, context, format, adapterName, timestamps } = await initWebGPU(canvas);
@@ -593,6 +594,7 @@ let explainIndex: number | undefined;
 const explainBox = document.getElementById('explainBox') as HTMLElement;
 const explainAction = document.getElementById('explainAction') as HTMLElement;
 const explainWhy = document.getElementById('explainWhy') as HTMLElement;
+const explainSelect = document.getElementById('explainSelect') as HTMLButtonElement;
 const overlayNotice = document.getElementById('overlayNotice') as HTMLElement;
 const panelTabs = new PanelTabs(document.getElementById('panelTabs') as HTMLElement);
 
@@ -819,17 +821,41 @@ function updateHeightSum(all: ReturnType<typeof contributions>, selected: Set<nu
   }
   heightSumBox.replaceChildren(...children);
 }
-contribList.addEventListener('click', (event) => {
-  const button = (event.target as HTMLElement).closest('button');
-  if (!button?.dataset.index) return;
+// selects these control points (instead of the current selection) and shows them, so their arrows can be dragged;
+// points welded to them (the seam twin, the rest of a collapsed cap) come along, so the surface does not tear
+function selectControlPoints(indices: number[]) {
+  indices = withWelded(net, indices);
   if (!showPoints) {
     pointsSwitch.checked = true;
     pointsSwitch.dispatchEvent(new Event('change'));
   }
+  surfaceDragger.clearSelection(); // the arrows of selected Surface points would come first
   dragger.selected.clear();
-  dragger.selected.add(Number(button.dataset.index));
+  for (const index of indices) dragger.selected.add(index);
   selectionChanged();
+  if (dragger.selected.size > 0) tutorial.action('select');
+  if (dragger.selected.size > 1) tutorial.action('select-several');
   updateContributions();
+}
+contribList.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement).closest('button');
+  if (!button?.dataset.index) return;
+  selectControlPoints([Number(button.dataset.index)]);
+});
+// Parameter space: a click on a control point's dot selects it (Shift: add it or take it out again)
+paramView.onPick = (index, shift) => {
+  const next = new Set(shift ? visibleSelection() : []);
+  const group = withWelded(net, [index]);
+  if (shift && next.has(index)) for (const k of group) next.delete(k);
+  else for (const k of group) next.add(k);
+  selectControlPoints([...next]);
+};
+explainSelect.addEventListener('click', () => {
+  if (explainIndex !== undefined) selectControlPoints([explainIndex]);
+});
+// Parameter space: all control points that reach S(u, v) at once (share R > 0), to drag them together
+document.getElementById('selectReach')!.addEventListener('click', () => {
+  selectControlPoints(contributions(net, paramView.u, paramView.v).map((c) => c.index));
 });
 contribPanel.addEventListener('toggle', () => updateMath());
 
@@ -971,6 +997,10 @@ function uploadFlags() {
     }
   }
   learner!.uploadFlags(flagData);
+  // the same marks in the parameter space
+  paramView.selected = visibleSelection();
+  paramView.highlight = explainIndex;
+  paramView.draw();
 }
 
 // the Explanation (explain.ts): refreshed after every edit while it is shown
@@ -999,6 +1029,9 @@ function updateExplain() {
     }
   }
   writeRegion(learnerColorBuffer, EXPLAIN_OFFSET, region);
+  paramView.region = region;
+  explainSelect.hidden = explainIndex === undefined;
+  if (explainIndex !== undefined) explainSelect.textContent = `Select ${pointName(net, explainIndex)}`;
   uploadFlags();
 }
 
@@ -1007,6 +1040,9 @@ function hideExplain() {
   explainIndex = undefined;
   explainBox.hidden = true;
   writeRegion(learnerColorBuffer, EXPLAIN_OFFSET, undefined);
+  paramView.region = undefined;
+  paramView.highlight = undefined;
+  paramView.draw();
 }
 
 function updateOverlayNotice() {

@@ -34,7 +34,9 @@ the control points that make up S(u, v), Surface points, and Star-free "Predict,
 While Explore is open, click the surface to place a **Surface point** (Shift+click: add it to the selection, Delete: remove
 the selected ones) and drag its arrows to shape the surface right there: the control points make the smallest change that
 moves it along (in a weights-only Level the weights change instead), the other Surface points stay fixed, and Explore
-explains what changed. While control points are selected, a
+explains what changed. In Parameter space, **Select the points that reach S(u, v)** selects every control point that
+influences the pink dot, so you can drag them together. The control points are dots there too (click to select); the Explanation's
+point has a yellow ring and a **Select** button. While control points are selected, a
 context bar next to them shows their name and weight; drag its dotted grip to move it out of the way. There are no editing modes: drag on empty space to rotate,
 right-drag or Ctrl+drag to move the view, scroll to zoom, click a point to select it, Shift+click or Shift+drag to select
 several, drag an arrow to move the selection. Undo: Ctrl+Z, Redo: Ctrl+Y.

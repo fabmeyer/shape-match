@@ -96,6 +96,10 @@ _Avoid_: Challenge, quiz
 A point S(u, v) on the Learner surface that the learner places in Explore and drags to shape the surface directly. The game works out the smallest change of the control points that moves it there; where only weights may change, it changes weights instead and gets as close as weights allow. Surface points that are not being dragged stay where they are.
 _Avoid_: Handle, pin, anchor
 
+**Welded points**:
+Control points that sit on each other by construction of a closed shape and must move together, or the surface tears: the seam twins (the first and last column or row) and the points of a collapsed cap row. Selecting one of them from Explore selects all of them.
+_Avoid_: Duplicates, merged points
+
 **Tutorial**:
 The guided first Level, taught in large lessons and hands-on steps. A new player must finish it, meaning a Hand-in of Level 1 that Passed, before the Board unlocks. Players who already have a Best are only offered it.
 _Avoid_: Onboarding, intro

@@ -497,6 +497,7 @@
       <div id="explainBox" class="explain-box" role="status" hidden>
         <p id="explainAction" class="explain-action"></p>
         <p id="explainWhy" class="muted"></p>
+        <p><button id="explainSelect" class="panel-button" type="button" hidden title="Select this control point, then drag its arrow">Select</button></p>
         <p id="explainNote" class="muted explain-note">One possible change, not the only solution. It never costs Stars.</p>
       </div>
     </section>
@@ -544,8 +545,11 @@
       <summary>Parameter space</summary>
       <canvas id="uvCanvas"></canvas>
       <button id="resetUV" class="panel-button" title="Put the pink dot back to the centre, u = 0.5 and v = 0.5">Reset to (0.5, 0.5)</button>
+      <button id="selectReach" class="panel-button" type="button" title="Select every control point with a share in S(u, v), then drag their arrows to move them together">Select the points that reach S(u, v)</button>
       <p class="muted">Drag the pink dot. Lines are knots. The pink dot on the surface is S(u, v);
-        control points with a cyan ring influence it.</p>
+        control points with a cyan ring influence it. Small dots are the control points P(i, j), in the same grid as
+        the control net: click one to select it (Shift adds it), the Explanation's point has a yellow ring.
+        Select them all to shape the surface around it.</p>
       </details>
     </section>
 

@@ -231,6 +231,8 @@ export function explanationText(net: ControlNet, e: Change, match?: { now: numbe
   const where = whole
     ? `Its basis function is not 0 anywhere on this surface, so it shapes all of it, ${peak} (hatched).`
     : `It only shapes the hatched region (u ${range(r.u0, r.u1)}, v ${range(r.v0, r.v1)}), where its basis function is not 0, ${peak}.`;
+  const find = `${name} is the yellow-ringed dot in Explore → Parameter space (column ${e.index % net.countU + 1} in u, `
+    + `row ${Math.floor(e.index / net.countU) + 1} in v), and has a yellow ring on the surface too.`;
   const share = `That region holds ${percent(100 * e.errorShare)} of the remaining error.`;
   const gain = match
     ? `This change alone should raise the Match from ${percent(match.now)} to about ${percent(match.after)}.`
@@ -240,7 +242,7 @@ export function explanationText(net: ControlNet, e: Change, match?: { now: numbe
     const sign = e.direction === 'increase' ? '+' : '−';
     return {
       action: `Move ${name} along ${sign}${axis} (the ${colour} arrow), ${e.amount}.`,
-      why: `${where} ${share} Among all single moves, this one removes the most of it. ${gain}`,
+      why: `${find} ${where} ${share} Among all single moves, this one removes the most of it. ${gain}`,
     };
   }
   const pull = e.direction === 'increase'
@@ -248,6 +250,6 @@ export function explanationText(net: ControlNet, e: Change, match?: { now: numbe
     : `A smaller weight lets the region relax away from ${name}, towards its neighbours.`;
   return {
     action: `${e.direction === 'increase' ? 'Increase' : 'Decrease'} the weight of ${name} ${e.amount}.`,
-    why: `${where} ${pull} ${share} ${gain}`,
+    why: `${find} ${where} ${pull} ${share} ${gain}`,
   };
 }

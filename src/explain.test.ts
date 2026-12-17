@@ -80,6 +80,7 @@ describe('Explanations', () => {
     const text = explanationText(task.start, e, { now: 20, after: 47 });
     expect(text.action).toMatch(/^Move P\(\d+, \d+\) along [+−][xyz] \(the (red|green|blue) arrow\), (slightly|moderately|a lot)\.$/);
     expect(text.why).toMatch(/hatched/);
+    expect(text.why).toMatch(/is the yellow-ringed dot in Explore → Parameter space \(column \d+ in u, row \d+ in v\)/);
     expect(text.why).toMatch(/most strongly near \(u \d\.\d\d, v \d\.\d\d\)/);
     expect(text.why).toContain('from 20 % to about 47 %');
     const target = getPoint(task.target, e.index)[e.axis];

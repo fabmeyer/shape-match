@@ -39,6 +39,17 @@ The following changes are agreed and implemented.
   (ΔP = Aᵀ(AAᵀ)⁻¹D with A the shares R at each Surface point), or only the weights (damped Gauss–Newton) in a Level
   without point moves. Unselected Surface points stay fixed, and Explore explains each drag: which points or
   weights changed and how far the fixed points drifted.
+- **Select what reaches S(u, v) (implemented, #64):** in Explore's Parameter space, a button selects every control
+  point with a share R > 0 at the pink dot (the cyan-ringed points), replacing the selection, so the learner can
+  move the dot to a spot and drag all points that shape it together.
+- **Control points in Parameter space (implemented, #65):** Parameter space draws every P(i, j) as a dot at its
+  Greville abscissae (the grid of the control net); a click selects it (Shift adds it), points that influence S(u, v)
+  have a cyan ring, and the Explanation's point a yellow ring with its region outlined. The Explanation says where to
+  find its point there (column and row) and offers a button to select it.
+- **Welded points (implemented):** selecting from Explore (Parameter space dots, "Select the points that reach
+  S(u, v)", the S(u, v) list, the Explanation's Select) also selects the control points welded to them by
+  construction: the seam twin (first and last column or row, while they meet) and a whole collapsed cap row, so
+  closed shapes do not tear (`src/welds.ts`).
 - **Random starts (implemented):** vary the shape-library Levels' starts independently in three dimensions,
   keeping the starting RMS within 20% of the original start's RMS,
   retaining Layout, weights, seams and intended difficulty. Keep teaching Levels' starts fixed. A new

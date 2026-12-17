@@ -2,10 +2,41 @@ import type { ControlNet } from './controlNet.ts';
 import { findSpan } from './nurbs.ts';
 
 const MARGIN = 30; // space around the square for the labels, in CSS pixels
+const PINK_PX = 8;  // a press this close to the pink dot drags it
+const DOT_PX = 7;   // a click this close to a control point's dot selects it
+
+// where control point i sits in the parameter space: the Greville abscissa, the average of the inner knots of its
+// basis function N_i,p (for degree 0 the middle of its knot span)
+export function greville(knots: number[], degree: number, i: number): number {
+  if (degree === 0) return (knots[i] + knots[i + 1]) / 2;
+  let sum = 0;
+  for (let k = i + 1; k <= i + degree; k++) sum += knots[k];
+  return sum / degree;
+}
+
+// every control point P(i, j) at (ξ_i, η_j): the same grid as the control net; index = j * countU + i
+export function controlDots(net: ControlNet): { index: number; u: number; v: number }[] {
+  const us = Array.from({ length: net.countU }, (_, i) => greville(net.knotsU, net.p, i));
+  const vs = Array.from({ length: net.countV }, (_, j) => greville(net.knotsV, net.q, j));
+  const dots: { index: number; u: number; v: number }[] = [];
+  for (let j = 0; j < net.countV; j++) for (let i = 0; i < net.countU; i++) dots.push({ index: j * net.countU + i, u: us[i], v: vs[j] });
+  return dots;
+}
+
+// the dot nearest to (u, v) within radius (in parameter units), or undefined
+export function pickDot(dots: { index: number; u: number; v: number }[], u: number, v: number, radius: number): number | undefined {
+  let best: number | undefined, bestDistance = radius;
+  for (const dot of dots) {
+    const d = Math.hypot(dot.u - u, dot.v - v);
+    if (d <= bestDistance) { best = dot.index; bestDistance = d; }
+  }
+  return best;
+}
 
 /**
  * 2D view of the parameter square [0, 1] x [0, 1]: knots as lines, the knot span
- * that contains the current (u, v) highlighted, and (u, v) as a draggable dot
+ * that contains the current (u, v) highlighted, and (u, v) as a draggable dot.
+ * The control points are small dots at their Greville abscissae; a click on one selects it.
  * u runs to the right, v runs up
  */
 export class ParamSpaceView {
@@ -15,6 +46,10 @@ export class ParamSpaceView {
   private canvas: HTMLCanvasElement;
   net: ControlNet; // replaced when a Level loads or the Layout changes
   marks: { u: number; v: number }[] = []; // the Surface points of Explore
+  selected: Set<number> = new Set();      // selected control points (filled)
+  highlight: number | undefined;          // the control point of the Explanation (yellow ring)
+  region: { u0: number; u1: number; v0: number; v1: number } | undefined; // its region (outlined)
+  onPick: (index: number, shift: boolean) => void = () => {};
   private onChange: () => void;
   private dragging = false;
 
@@ -24,6 +59,14 @@ export class ParamSpaceView {
     this.onChange = onChange;
 
     canvas.addEventListener('pointerdown', (e) => {
+      const { u, v } = this.mouseUV(e);
+      const side = this.side();
+      const nearPink = Math.hypot(u - this.u, v - this.v) * side <= PINK_PX;
+      const dot = nearPink ? undefined : pickDot(controlDots(this.net), u, v, DOT_PX / side);
+      if (dot !== undefined) {
+        this.onPick(dot, e.shiftKey);
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
       this.dragging = true;
       this.setFromMouse(e);
@@ -42,11 +85,16 @@ export class ParamSpaceView {
     return Math.min(this.canvas.clientWidth, this.canvas.clientHeight) - 2 * MARGIN;
   }
 
-  private setFromMouse(e: PointerEvent) {
+  private mouseUV(e: PointerEvent): { u: number; v: number } {
     const r = this.canvas.getBoundingClientRect();
     const side = this.side();
-    this.u = Math.min(1, Math.max(0, (e.clientX - r.left - MARGIN) / side));
-    this.v = Math.min(1, Math.max(0, 1 - (e.clientY - r.top - MARGIN) / side)); // canvas y runs down
+    return { u: (e.clientX - r.left - MARGIN) / side, v: 1 - (e.clientY - r.top - MARGIN) / side }; // canvas y runs down
+  }
+
+  private setFromMouse(e: PointerEvent) {
+    const { u, v } = this.mouseUV(e);
+    this.u = Math.min(1, Math.max(0, u));
+    this.v = Math.min(1, Math.max(0, v));
     this.draw();
     this.onChange();
   }
@@ -101,6 +149,41 @@ export class ParamSpaceView {
     ctx.textAlign = 'center';
     ctx.fillText('u', x(0.5), y(0) + 27);
     ctx.fillText('v', x(0) - 22, y(0.5) + 4);
+
+    // the region of the Explanation's control point, outlined like its hatching on the surface
+    if (this.region) {
+      const r = this.region;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#f2c94c';
+      ctx.strokeRect(x(r.u0), y(r.v1), x(r.u1) - x(r.u0), y(r.v0) - y(r.v1));
+      ctx.setLineDash([]);
+    }
+
+    // the control points: filled when selected, a cyan ring when they influence S(u, v), yellow for the Explanation
+    const awakeU = spanU - net.p, awakeV = spanV - net.q;
+    for (const dot of controlDots(net)) {
+      const i = dot.index % net.countU, j = Math.floor(dot.index / net.countU);
+      const selected = this.selected.has(dot.index);
+      ctx.beginPath();
+      ctx.arc(x(dot.u), y(dot.v), selected ? 3.5 : 2.5, 0, 2 * Math.PI);
+      ctx.fillStyle = selected ? '#ffffff' : '#9aa0aa';
+      ctx.fill();
+      if (i >= awakeU && i <= spanU && j >= awakeV && j <= spanV) {
+        ctx.beginPath();
+        ctx.arc(x(dot.u), y(dot.v), 5, 0, 2 * Math.PI);
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = '#4de6ff';
+        ctx.stroke();
+      }
+      if (dot.index === this.highlight) {
+        ctx.beginPath();
+        ctx.arc(x(dot.u), y(dot.v), 7.5, 0, 2 * Math.PI);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f2c94c';
+        ctx.stroke();
+      }
+    }
 
     // the Surface points, same look as on the surface
     for (const m of this.marks) {
